@@ -1424,7 +1424,9 @@ class CarDoctorUI(BoxLayout):
         # ---------------------------------------------------------------------
         # A. Modele mowy (STT/TTS)
         # ---------------------------------------------------------------------
-        speech_selector_box = BoxLayout(orientation="vertical", size_hint_y=None, height=140, spacing=5)
+        speech_selector_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=5)
+        if hasattr(speech_selector_box, "setter"):
+            speech_selector_box.bind(minimum_height=speech_selector_box.setter("height"))
         self.speech_status_label = Label(
             text="◉ STT: Nie wybrano | ▶ TTS: Nie wybrano | Mikrofon: ON",
             size_hint_y=None,
@@ -1435,6 +1437,8 @@ class CarDoctorUI(BoxLayout):
         speech_selector_box.add_widget(self.speech_status_label)
 
         self.speech_grid = GridLayout(cols=2, spacing=5, size_hint_y=None)
+        if hasattr(self.speech_grid, "setter"):
+            self.speech_grid.bind(minimum_height=self.speech_grid.setter("height"))
         self.speech_grid.cols = 2
         self._create_speech_model_cards()
         speech_selector_box.add_widget(self.speech_grid)
@@ -1442,7 +1446,9 @@ class CarDoctorUI(BoxLayout):
         # ---------------------------------------------------------------------
         # B. Modele AI (LLM)
         # ---------------------------------------------------------------------
-        model_selector_box = BoxLayout(orientation="vertical", size_hint_y=None, height=160, spacing=5)
+        model_selector_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=5)
+        if hasattr(model_selector_box, "setter"):
+            model_selector_box.bind(minimum_height=model_selector_box.setter("height"))
         self.model_status_label = Label(
             text="◆ Model AI: Nie wybrano",
             size_hint_y=None,
@@ -1452,6 +1458,8 @@ class CarDoctorUI(BoxLayout):
         )
         model_selector_box.add_widget(self.model_status_label)
         self.models_grid = GridLayout(cols=1, spacing=5, size_hint_y=None)
+        if hasattr(self.models_grid, "setter"):
+            self.models_grid.bind(minimum_height=self.models_grid.setter("height"))
         self._create_model_cards()
         model_selector_box.add_widget(self.models_grid)
 
@@ -2161,7 +2169,7 @@ class CarDoctorUI(BoxLayout):
         logging_card = StyledCard(
             orientation="vertical",
             size_hint_y=None,
-            height=110,
+            height=120,
             padding=[14, 12, 14, 12],
             spacing=8,
         )
@@ -2198,12 +2206,16 @@ class CarDoctorUI(BoxLayout):
 
     def _create_speech_model_cards(self) -> None:
         """Tworzy karty dla modeli STT i TTS."""
-        stt_col = GridLayout(cols=1, spacing=5)
+        stt_col = GridLayout(cols=1, spacing=5, size_hint_y=None)
+        if hasattr(stt_col, "setter"):
+            stt_col.bind(minimum_height=stt_col.setter("height"))
         for model in self.controller.available_stt_models:
             card = self._create_speech_card(model, "STT")
             stt_col.add_widget(card)
 
-        tts_col = GridLayout(cols=1, spacing=5)
+        tts_col = GridLayout(cols=1, spacing=5, size_hint_y=None)
+        if hasattr(tts_col, "setter"):
+            tts_col.bind(minimum_height=tts_col.setter("height"))
         for model in self.controller.available_tts_models:
             card = self._create_speech_card(model, "TTS")
             tts_col.add_widget(card)
