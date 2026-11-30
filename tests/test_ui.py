@@ -1033,3 +1033,22 @@ def test_car_scanner_responsive_layout():
 
     ui._on_self_size(None, (400, 700))
     assert ui.is_landscape is False
+
+
+def test_dtc_lookup_card_and_controller():
+    from services.ai_engine import AIEngine
+    from services.llm_engine import LocalLLMEngine, MockLLMBackend
+
+    controller = DashboardController(ai_engine=AIEngine(llm_engine=LocalLLMEngine(backend=MockLLMBackend())))
+    ui = CarDoctorUI(controller=controller)
+
+    ui.dtc_lookup_input.text = "p0128"
+    ui.on_dtc_lookup()
+    assert "P0128" in ui.dtc_lookup_result_label.text
+    assert "Termostat" in ui.dtc_lookup_result_label.text
+    assert "Rady / kroki serwisowe" in ui.dtc_lookup_result_label.text
+
+    ui.dtc_lookup_input.text = "P0524"
+    ui.on_dtc_lookup()
+    assert "P0524" in ui.dtc_lookup_result_label.text
+    assert "oleju" in ui.dtc_lookup_result_label.text.lower()

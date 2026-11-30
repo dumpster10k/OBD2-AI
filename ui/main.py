@@ -943,6 +943,51 @@ class DashboardController:
         }
         return self.knowledge_base.lookup_dtc(code, vehicle_context=ctx, allow_web_search=allow_web)
 
+    def lookup_dtc_details(self, code: str, allow_web: bool = False) -> dict[str, Any]:
+        """Zwraca rozbudowane szczegóły, przyczyny i rady dla kodu DTC (baza P0 + AI)."""
+        normalized = code.strip().upper()
+        if not normalized:
+            return {"code": "", "found": False, "formatted_text": "Wpisz kod błędu DTC (np. P0300, P0128)."}
+
+        from services.diagnostic_ai import STANDARD_DTC_DATABASE
+        from services.llm_engine import MockLLMBackend
+
+        res = self.lookup_dtc_knowledge(normalized, allow_web=allow_web)
+        lines = [f"[{normalized}] {res.title}"]
+        if res.description:
+            lines.append(res.description)
+        if res.possible_causes:
+            lines.append("Możliwe przyczyny: " + "; ".join(res.possible_causes[:4]))
+
+        actions = list(STANDARD_DTC_DATABASE.get(normalized, {}).get("actions", []))
+        if actions:
+            lines.append("Rady / kroki serwisowe: " + " | ".join(actions[:3]))
+
+        if res.diagnostic_procedure:
+            steps = "; ".join(getattr(s, "title", str(s)) for s in res.diagnostic_procedure.steps[:3])
+            lines.append(f"Procedura ({res.diagnostic_procedure.title}): {steps}")
+
+        question = getattr(res, "question_for_user", "")
+        if question and not res.possible_causes:
+            lines.append(question)
+
+        # Jeśli podłączono realny LLM (np. LM Studio / GGUF), dodajemy krótką radę ekspercką
+        if not isinstance(getattr(self.ai.llm, "backend", None), MockLLMBackend):
+            ctx = dict(self.telemetry)
+            ctx["dtc_codes"] = [normalized]
+            llm_tip = self.ai.ask_llm(
+                f"Podaj krótkie praktyczne rady warsztatowe dla błędu {normalized} ({res.title}).",
+                vehicle_context=ctx,
+            )
+            lines.append(f"Asystent AI: {llm_tip}")
+
+        return {
+            "code": normalized,
+            "found": bool(res.possible_causes or actions or res.diagnostic_procedure),
+            "title": res.title,
+            "formatted_text": "\n".join(lines),
+        }
+
     def get_diagnostic_procedure(self, code_or_id: str) -> Optional[DiagnosticProcedure]:
         """Zwraca gotowy schemat procedury krok po kroku powiązany z usterką."""
         from services.diagnostic_knowledge_base import DiagnosticProcedureRegistry
@@ -2166,6 +2211,75 @@ class CarDoctorUI(BoxLayout):
         self.section_diagnostics.add_widget(self.report_card)
         self.section_diagnostics.add_widget(self.voice_card)
 
+        self.dtc_lookup_card = StyledCard(
+            orientation="vertical",
+            size_hint_y=None,
+            padding=[16, 14, 16, 14],
+            spacing=8,
+        )
+        if hasattr(self.dtc_lookup_card, "setter"):
+            self.dtc_lookup_card.bind(minimum_height=self.dtc_lookup_card.setter("height"))
+
+        self.dtc_lookup_card.add_widget(
+            Label(
+                text=icon_text(ICON_BUILD, "BAZA KODÓW DTC (P0xxx) — SZCZEGÓŁY I RADY"),
+                markup=True,
+                font_size="13sp",
+                bold=True,
+                size_hint_y=None,
+                height=22,
+                color=COLOR_PRIMARY,
+            )
+        )
+        lookup_row = BoxLayout(orientation="horizontal", spacing=6, size_hint_y=None, height=36)
+        self.dtc_lookup_input = TextInput(
+            hint_text="Wpisz kod (np. P0128, P0300, P0562)...",
+            multiline=False,
+            font_size="12sp",
+            size_hint_x=0.50,
+            background_color=(0.10, 0.14, 0.20, 1.0),
+            foreground_color=(1.0, 1.0, 1.0, 1.0),
+        )
+        self.btn_dtc_lookup = Button(
+            text="◎ Sprawdź",
+            font_size="12sp",
+            bold=True,
+            size_hint_x=0.25,
+            background_normal="",
+            background_color=COLOR_PRIMARY,
+        )
+        self.btn_dtc_lookup.bind(on_press=lambda _b: self.on_dtc_lookup(allow_web=False))
+        self.btn_dtc_web_lookup = Button(
+            text="↻ WWW",
+            font_size="12sp",
+            bold=True,
+            size_hint_x=0.25,
+            background_normal="",
+            background_color=(0.18, 0.24, 0.34, 1.0),
+        )
+        self.btn_dtc_web_lookup.bind(on_press=lambda _b: self.on_dtc_lookup(allow_web=True))
+        lookup_row.add_widget(self.dtc_lookup_input)
+        lookup_row.add_widget(self.btn_dtc_lookup)
+        lookup_row.add_widget(self.btn_dtc_web_lookup)
+        self.dtc_lookup_card.add_widget(lookup_row)
+
+        self.dtc_lookup_result_label = Label(
+            text="Wpisz dowolny kod OBD-II (np. P0128, P0335, P0524), aby zobaczyć opis, przyczyny i rady.",
+            font_size="11sp",
+            size_hint_y=None,
+            height=48,
+            halign="left",
+            valign="top",
+            color=(0.88, 0.90, 0.94, 1.0),
+        )
+        if KIVY_AVAILABLE and hasattr(self.dtc_lookup_result_label, "bind"):
+            self.dtc_lookup_result_label.bind(
+                width=lambda inst, w: setattr(inst, "text_size", (w, None)),
+                texture_size=lambda inst, ts: setattr(inst, "height", max(40, ts[1] + 8)),
+            )
+        self.dtc_lookup_card.add_widget(self.dtc_lookup_result_label)
+        self.section_diagnostics.add_widget(self.dtc_lookup_card)
+
         diag_actions_card = StyledCard(
             orientation="vertical",
             size_hint_y=None,
@@ -2944,6 +3058,14 @@ class CarDoctorUI(BoxLayout):
         """Eksportuje zarejestrowaną sesję telemetrii do pliku CSV."""
         res = self.controller.export_telemetry_csv()
         self.status_label.text = res["message"]
+
+    def on_dtc_lookup(self, _btn=None, allow_web: bool = False) -> None:
+        """Wyszukuje szczegóły i rady dla kodu DTC z inputu w zakładce Diagnoza."""
+        code = self.dtc_lookup_input.text.strip()
+        res = self.controller.lookup_dtc_details(code, allow_web=allow_web)
+        self.dtc_lookup_result_label.text = res["formatted_text"]
+        if res.get("code"):
+            self.status_label.text = f"Sprawdzono kod {res['code']}"
 
 
 class AIDoctorApp(App):
