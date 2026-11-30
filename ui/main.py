@@ -593,6 +593,7 @@ class DashboardController:
         ai_engine: Optional[AIEngine] = None,
         telemetry_logger: Optional[TelemetryLogger] = None,
         model_downloader: Optional[ModelDownloader] = None,
+        preferences_manager: Optional[UserPreferencesManager] = None,
     ):
         self.obd = obd_client or OBDClient()
         self.ai = ai_engine or AIEngine()
@@ -658,7 +659,7 @@ class DashboardController:
         )
         self.sensor_manager: SensorManager = SensorManager.with_full_database()
         self.vehicle_profile: VehicleProfile = VehicleProfiler.detect_profile()
-        self.preferences_mgr: UserPreferencesManager = UserPreferencesManager()
+        self.preferences_mgr: UserPreferencesManager = preferences_manager or UserPreferencesManager()
         self.knowledge_base: DiagnosticKnowledgeBase = DiagnosticKnowledgeBase()
         self.agent_advisor: AgentAdvisor = AgentAdvisor(
             llm_engine=getattr(self.ai, "llm_engine", None),

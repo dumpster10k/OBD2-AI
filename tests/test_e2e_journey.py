@@ -8,6 +8,7 @@ from services.llm_engine import RECOMMENDED_LLM_MODELS
 from services.model_downloader import ModelDownloader
 from services.speech_service import RECOMMENDED_SPEECH_MODELS
 from services.telemetry_logger import TelemetryLogger
+from services.user_preferences import UserPreferencesManager
 from tests.test_ui import FakeOBDConnection
 from ui.main import CarDoctorUI, DashboardController
 
@@ -264,6 +265,7 @@ class TestE2EAppAndModelJourney:
         controller = DashboardController(
             obd_client=client,
             telemetry_logger=TelemetryLogger(db_path=str(tmp_path / "eco.db")),
+            preferences_manager=UserPreferencesManager(config_path=tmp_path / "prefs.json"),
         )
         ui = CarDoctorUI(controller=controller)
 

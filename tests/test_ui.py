@@ -4,6 +4,8 @@ from core.obd_client import OBDClient
 from services.diagnostic_ai import DiagnosisReport
 from services.llm_engine import LLMModelSpec
 from services.speech_service import SpeechModelSpec
+from services.telemetry_logger import TelemetryLogger
+from services.user_preferences import UserPreferencesManager
 from ui.main import (
     COLOR_DANGER,
     COLOR_SUCCESS,
@@ -802,10 +804,14 @@ def test_microphone_status_and_auto_freeze_frame_recording():
     assert "niedostępny" in ui.voice_status_label.text.lower() or "rozpoznano" in ui.voice_status_label.text.lower()
 
 
-def test_agent_mode_and_harvesting_controls():
+def test_agent_mode_and_harvesting_controls(tmp_path):
     fake_conn = FakeOBDConnection(dtc=[], speed=0)
     client = OBDClient(connection=fake_conn)
-    controller = DashboardController(obd_client=client)
+    controller = DashboardController(
+        obd_client=client,
+        telemetry_logger=TelemetryLogger(db_path=str(tmp_path / "ui_agent.db")),
+        preferences_manager=UserPreferencesManager(config_path=tmp_path / "prefs.json"),
+    )
     ui = CarDoctorUI(controller=controller)
 
     assert hasattr(ui, "btn_agent_mode")
