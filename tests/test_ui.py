@@ -585,7 +585,7 @@ def test_car_doctor_ui_telemetry_logging_controls():
     # Start nagrywania
     ui.on_toggle_logging()
     assert controller.is_logging is True
-    assert "🔴 Rejestrowanie WŁ" in ui.btn_toggle_logging.text
+    assert "● Rejestrowanie WŁ" in ui.btn_toggle_logging.text
     assert "Rozpoczęto rejestrację" in ui.status_label.text
 
     # Pobranie próbki w trakcie nagrywania
