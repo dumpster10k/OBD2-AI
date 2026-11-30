@@ -84,9 +84,15 @@ try:
             fn_bold=str(_dejavu_bold) if _dejavu_bold.exists() else str(_dejavu_regular),
         )
 
+    _material_icons_path = Path(project_root) / "assets" / "fonts" / "MaterialIcons-Regular.ttf"
+    MATERIAL_ICONS_AVAILABLE = _material_icons_path.exists()
+    if MATERIAL_ICONS_AVAILABLE:
+        LabelBase.register(name="MaterialIcons", fn_regular=str(_material_icons_path))
+
     KIVY_AVAILABLE = True
 except ImportError:
     KIVY_AVAILABLE = False
+    MATERIAL_ICONS_AVAILABLE = False
 
     class App:
         def build(self) -> Any:
@@ -162,6 +168,32 @@ from services.telemetry_metrics import (
 )
 from services.user_preferences import AgentAnalysisMode, UserPreferencesManager
 from services.vehicle_profiler import VehicleProfile, VehicleProfiler
+
+# Ikony Material Icons (codepointy z assets/fonts/MaterialIcons-Regular.ttf)
+ICON_CAR = "\ue531"
+ICON_SPEED = "\ue9e4"
+ICON_SENSORS = "\ue51e"
+ICON_CHARTS = "\ue6e1"
+ICON_WARNING = "\ue002"
+ICON_SETTINGS = "\ue8b8"
+ICON_TUNE = "\ue429"
+ICON_MIC = "\ue029"
+ICON_MIC_OFF = "\ue02b"
+ICON_BLUETOOTH = "\ue1a7"
+ICON_BATTERY = "\ue1a3"
+ICON_REFRESH = "\ue5d5"
+ICON_RECORD = "\ue061"
+ICON_DELETE = "\ue872"
+ICON_AI = "\uf06c"
+ICON_BUILD = "\ue869"
+
+
+def icon_text(codepoint: str, text: str) -> str:
+    """Zwraca etykietę z ikoną MaterialIcons w formacie Kivy markup."""
+    if MATERIAL_ICONS_AVAILABLE:
+        return f"[font=MaterialIcons]{codepoint}[/font] {text}"
+    return text
+
 
 logger = logging.getLogger(__name__)
 
@@ -1236,7 +1268,8 @@ class CarDoctorUI(BoxLayout):
             spacing=3,
         )
         self.title_label = Label(
-            text="⚡ AI CAR DOCTOR",
+            text=icon_text(ICON_CAR, "AI CAR DOCTOR"),
+            markup=True,
             font_size="20sp",
             bold=True,
             size_hint_y=None,
@@ -1265,34 +1298,39 @@ class CarDoctorUI(BoxLayout):
             bg_color=(0.08, 0.11, 0.18, 1.0),
         )
         self.bar_obd_status = Label(
-            text="⚡ OBD: Rozłączony",
+            text=icon_text(ICON_BLUETOOTH, "OBD: Rozłączony"),
+            markup=True,
             font_size="10sp",
             bold=True,
             color=COLOR_TEXT_MUTED,
             size_hint_x=0.25,
         )
         self.bar_vehicle_profile = Label(
-            text="◆ Profil: Standard",
+            text=icon_text(ICON_CAR, "Profil: Standard"),
+            markup=True,
             font_size="10sp",
             color=COLOR_PRIMARY,
             size_hint_x=0.28,
         )
         self.bar_voltage = Label(
-            text="⚡ 0.0 V",
+            text=icon_text(ICON_BATTERY, "0.0 V"),
+            markup=True,
             font_size="10sp",
             bold=True,
             color=COLOR_SUCCESS,
             size_hint_x=0.17,
         )
         self.bar_speed = Label(
-            text="▶ 0 km/h",
+            text=icon_text(ICON_SPEED, "0 km/h"),
+            markup=True,
             font_size="10sp",
             bold=True,
             color=(0.06, 0.73, 0.85, 1.0),
             size_hint_x=0.18,
         )
         self.bar_mic = Label(
-            text="◉ Mic: ON",
+            text=icon_text(ICON_MIC, "Mic: ON"),
+            markup=True,
             font_size="10sp",
             color=COLOR_SUCCESS if self.controller.mic_enabled else COLOR_DANGER,
             size_hint_x=0.14,
@@ -1309,7 +1347,8 @@ class CarDoctorUI(BoxLayout):
         self.tab_nav_bar = GridLayout(cols=6, spacing=4, size_hint_y=None, height=36)
 
         self.btn_tab_dash = Button(
-            text="▶ Pulpit",
+            text=icon_text(ICON_SPEED, "Pulpit"),
+            markup=True,
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1319,7 +1358,8 @@ class CarDoctorUI(BoxLayout):
         self.tab_nav_bar.add_widget(self.btn_tab_dash)
 
         self.btn_tab_sensors = Button(
-            text="▲ Sensory",
+            text=icon_text(ICON_SENSORS, "Sensory"),
+            markup=True,
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1329,7 +1369,8 @@ class CarDoctorUI(BoxLayout):
         self.tab_nav_bar.add_widget(self.btn_tab_sensors)
 
         self.btn_tab_charts = Button(
-            text="▲ Wykresy",
+            text=icon_text(ICON_CHARTS, "Wykresy"),
+            markup=True,
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1339,7 +1380,8 @@ class CarDoctorUI(BoxLayout):
         self.tab_nav_bar.add_widget(self.btn_tab_charts)
 
         self.btn_tab_diag = Button(
-            text="⚠ Diagnoza",
+            text=icon_text(ICON_WARNING, "Diagnoza"),
+            markup=True,
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1349,7 +1391,8 @@ class CarDoctorUI(BoxLayout):
         self.tab_nav_bar.add_widget(self.btn_tab_diag)
 
         self.btn_tab_settings = Button(
-            text="⚙ Opcje",
+            text=icon_text(ICON_SETTINGS, "Opcje"),
+            markup=True,
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1359,7 +1402,8 @@ class CarDoctorUI(BoxLayout):
         self.tab_nav_bar.add_widget(self.btn_tab_settings)
 
         self.btn_tab_all = Button(
-            text="■ Pełny",
+            text=icon_text(ICON_TUNE, "Pełny"),
+            markup=True,
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -2596,18 +2640,22 @@ class CarDoctorUI(BoxLayout):
 
         # Aktualizacja paska szybkiego podglądu (Top Quick Status Bar)
         if hasattr(self, "bar_voltage"):
-            self.bar_voltage.text = f"⚡ {voltage:.1f} V"
-            self.bar_speed.text = f"▶ {int(speed)} km/h"
+            self.bar_voltage.text = icon_text(ICON_BATTERY, f"{voltage:.1f} V")
+            self.bar_speed.text = icon_text(ICON_SPEED, f"{int(speed)} km/h")
             is_conn = self.controller.obd.is_connected()
-            self.bar_obd_status.text = "● OBD: Połączono" if is_conn else "⚡ OBD: Rozłączony"
+            self.bar_obd_status.text = (
+                icon_text(ICON_BLUETOOTH, "OBD: Połączono") if is_conn else icon_text(ICON_BLUETOOTH, "OBD: Rozłączony")
+            )
             self.bar_obd_status.color = COLOR_SUCCESS if is_conn else COLOR_TEXT_MUTED
             prof_name = (
                 getattr(self.controller.vehicle_profile, "engine_name", "Standard")
                 if self.controller.vehicle_profile
                 else "Standard"
             )
-            self.bar_vehicle_profile.text = f"◆ {prof_name[:16]}"
-            self.bar_mic.text = "◉ Mic: ON" if self.controller.mic_enabled else "◉ Mic: OFF"
+            self.bar_vehicle_profile.text = icon_text(ICON_CAR, prof_name[:16])
+            self.bar_mic.text = (
+                icon_text(ICON_MIC, "Mic: ON") if self.controller.mic_enabled else icon_text(ICON_MIC_OFF, "Mic: OFF")
+            )
             self.bar_mic.color = COLOR_SUCCESS if self.controller.mic_enabled else COLOR_DANGER
 
         hist = self.controller.get_telemetry_history(self.chart.current_metric)
