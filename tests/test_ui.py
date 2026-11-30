@@ -3,6 +3,7 @@ from __future__ import annotations
 from core.obd_client import OBDClient
 from services.diagnostic_ai import DiagnosisReport
 from services.llm_engine import LLMModelSpec
+from services.model_downloader import ModelDownloader
 from services.speech_service import SpeechModelSpec
 from services.telemetry_logger import TelemetryLogger
 from services.user_preferences import UserPreferencesManager
@@ -623,9 +624,11 @@ def test_dashboard_controller_model_configuration():
     assert "Dostępny (Mock)" in controller.model_backend_status or "LM Studio" in controller.model_backend_status
 
 
-def test_dashboard_controller_on_model_select():
+def test_dashboard_controller_on_model_select(tmp_path):
     """Testuje metodę on_model_select w DashboardController."""
-    controller = DashboardController()
+    controller = DashboardController(
+        model_downloader=ModelDownloader(target_dir=tmp_path / "models"),
+    )
 
     # Wybór modelu
     selected_model = controller.available_models[1]

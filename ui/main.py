@@ -1792,10 +1792,11 @@ class CarDoctorUI(BoxLayout):
         self.report_card = StyledCard(
             orientation="vertical",
             size_hint_y=None,
-            height=200,
             padding=[16, 14, 16, 14],
             spacing=8,
         )
+        if hasattr(self.report_card, "setter"):
+            self.report_card.bind(minimum_height=self.report_card.setter("height"))
 
         report_title = Label(
             text="◎ ANALIZA DIAGNOSTYCZNA AI",
@@ -1820,10 +1821,17 @@ class CarDoctorUI(BoxLayout):
         self.report_summary_label = Label(
             text=f"Brak wykrytych usterek.\n\n{DISCLAIMER_TEXT}",
             font_size="12sp",
+            size_hint_y=None,
+            height=80,
             halign="left",
             valign="top",
             color=(0.88, 0.90, 0.94, 1.0),
         )
+        if KIVY_AVAILABLE and hasattr(self.report_summary_label, "bind"):
+            self.report_summary_label.bind(
+                width=lambda inst, w: setattr(inst, "text_size", (w, None)),
+                texture_size=lambda inst, ts: setattr(inst, "height", max(40, ts[1] + 8)),
+            )
         self.report_card.add_widget(self.report_summary_label)
 
         # ---------------------------------------------------------------------
@@ -1832,10 +1840,11 @@ class CarDoctorUI(BoxLayout):
         self.voice_card = StyledCard(
             orientation="vertical",
             size_hint_y=None,
-            height=290,
             padding=[16, 14, 16, 14],
             spacing=8,
         )
+        if hasattr(self.voice_card, "setter"):
+            self.voice_card.bind(minimum_height=self.voice_card.setter("height"))
 
         voice_header = BoxLayout(orientation="horizontal", size_hint_y=None, height=28)
         voice_title = Label(
@@ -1965,10 +1974,16 @@ class CarDoctorUI(BoxLayout):
             text=init_mic_msg,
             font_size="11sp",
             size_hint_y=None,
-            height=20,
+            height=24,
             halign="left",
+            valign="middle",
             color=COLOR_TEXT_MUTED,
         )
+        if KIVY_AVAILABLE and hasattr(self.voice_status_label, "bind"):
+            self.voice_status_label.bind(
+                width=lambda inst, w: setattr(inst, "text_size", (w, None)),
+                texture_size=lambda inst, ts: setattr(inst, "height", max(20, ts[1] + 4)),
+            )
         self.voice_card.add_widget(self.voice_status_label)
 
         self.voice_response_label = Label(
@@ -1980,6 +1995,11 @@ class CarDoctorUI(BoxLayout):
             valign="top",
             color=(0.90, 0.92, 0.96, 1.0),
         )
+        if KIVY_AVAILABLE and hasattr(self.voice_response_label, "bind"):
+            self.voice_response_label.bind(
+                width=lambda inst, w: setattr(inst, "text_size", (w, None)),
+                texture_size=lambda inst, ts: setattr(inst, "height", max(40, ts[1] + 8)),
+            )
         self.voice_card.add_widget(self.voice_response_label)
 
         # ---------------------------------------------------------------------
