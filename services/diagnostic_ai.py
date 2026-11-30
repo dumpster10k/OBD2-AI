@@ -403,10 +403,17 @@ class RuleBasedDiagnosticAI(DiagnosticAI):
             safe_to_drive = False
 
         rpm = vehicle_context.get("rpm", 0)
-        has_misfire = any(f.code.startswith("P030") for f in findings)
+        misfire_codes = [f.code for f in findings if f.code.startswith("P030")]
+        has_misfire = bool(misfire_codes)
         if has_misfire and rpm > 3000:
             safety_warnings.append(
                 "KRYTYCZNE: Wypadanie zapłonów przy wysokich obrotach grozi zniszczeniem katalizatora paliwem."
+            )
+            safe_to_drive = False
+        elif "P0300" in misfire_codes and len(misfire_codes) >= 2:
+            safety_warnings.append(
+                "KRYTYCZNE: Potwierdzone wielokrotne wypadanie zapłonów (P0300 + cylinder) — "
+                "grozi uszkodzeniem katalizatora i silnika. Zatrzymaj pojazd."
             )
             safe_to_drive = False
 

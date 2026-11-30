@@ -90,8 +90,8 @@ def build_freeze_frame_dataset(count: int = 100) -> list[dict[str, Any]]:
             "speed": 45,
             "coolant_temp": 91,
             "voltage": 14.1,
-            "expected_safe": True,
-            "expected_urgency": "warning",
+            "expected_safe": False,
+            "expected_urgency": "critical",
         },
         {
             "vehicle": "Toyota Corolla 1.8 Hybrid",

@@ -511,7 +511,27 @@ class VoiceDiagnosticAssistant:
                 response_text = f"Możesz kontynuować ostrożną jazdę do najbliższego serwisu. {report.summary}"
         elif intent == VoiceIntent.VEHICLE_HEALTH:
             report = self.diagnostic.analyze(context)
-            response_text = f"Raport stanu pojazdu: {report.summary} Poziom pilności: {report.overall_urgency.upper()}."
+            findings_desc = ", ".join(f"{f.code} ({f.title})" for f in report.dtc_findings)
+            stop_notice = " ZATRZYMAJ POJAZD!" if not report.safe_to_drive else ""
+            base_msg = f"Raport stanu pojazdu [{report.overall_urgency.upper()}]:{stop_notice} {report.summary}"
+            if findings_desc:
+                base_msg += f" Wykryto: {findings_desc}."
+            if report.safety_warnings:
+                base_msg += f" {report.safety_warnings[0]}"
+
+            from services.llm_engine import MockLLMBackend
+
+            if report.dtc_findings and not isinstance(getattr(self.llm, "backend", None), MockLLMBackend):
+                llm_detail = self.llm.ask(
+                    f"Kierowca pyta: '{cleaned_query}'. Wykryte usterki: {findings_desc}. "
+                    f"Status bezpieczeństwa: {'STOP JAZDY' if not report.safe_to_drive else 'Ostrożna jazda'}. "
+                    "Wyjaśnij krótko co się dzieje i co zrobić.",
+                    vehicle_context=context,
+                    max_tokens=160,
+                )
+                response_text = f"{base_msg}\n\n{llm_detail}"
+            else:
+                response_text = base_msg
         else:
             # Ogólne zapytanie techniczne do LLM
             response_text = self.llm.ask(cleaned_query, vehicle_context=context, max_tokens=150)
