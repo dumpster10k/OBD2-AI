@@ -230,3 +230,8 @@ __marimo__/
 src/
 SELL-PLAN.md
 graphify-out/
+
+# Android / Buildozer
+.buildozer/
+!buildozer.spec
+bin/
