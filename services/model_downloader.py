@@ -366,6 +366,20 @@ class ModelDownloader:
                 target_path.unlink()
             part_path.rename(target_path)
 
+            # Dla modeli Piper TTS pobieramy opcjonalny plik konfiguracyjny .onnx.json
+            if model_id.startswith("piper-") and info.url.endswith(".onnx"):
+                json_target = Path(f"{target_path}.json")
+                if not json_target.exists():
+                    try:
+                        json_req = urllib.request.Request(
+                            f"{info.url}.json",
+                            headers={"User-Agent": "OBD2-AI-ModelDownloader/1.0"},
+                        )
+                        with urllib.request.urlopen(json_req, timeout=timeout) as jr:
+                            json_target.write_bytes(jr.read())
+                    except Exception as json_err:
+                        logger.debug("Pominięto pobieranie konfiguracji %s: %s", json_target.name, json_err)
+
             final_size = target_path.stat().st_size
             with self._lock:
                 self._status[model_id] = DownloadStatus.INSTALLED

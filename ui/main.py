@@ -156,7 +156,9 @@ from services.model_downloader import (
 from services.sensor_manager import SensorManager
 from services.speech_service import (
     RECOMMENDED_SPEECH_MODELS,
+    PiperTTSBackend,
     SpeechModelSpec,
+    play_wav_bytes_async,
 )
 from services.telemetry_harvester import TelemetryHarvester
 from services.telemetry_logger import TelemetryLogger
@@ -1250,11 +1252,16 @@ class DashboardController:
     # Speech models configuration
     # ---------------------------------------------------------------------
     def load_available_speech_models(self) -> None:
-        """Pobiera listę dostępnych modeli mowy."""
+        """Pobiera listę dostępnych modeli mowy i aktywuje zainstalowany głos Piper TTS."""
         self.available_stt_models = [m for m in RECOMMENDED_SPEECH_MODELS.values() if m.type == "stt"]
         self.available_tts_models = [m for m in RECOMMENDED_SPEECH_MODELS.values() if m.type == "tts"]
         self.current_stt_model_spec = self.available_stt_models[0] if self.available_stt_models else None
         self.current_tts_model_spec = self.available_tts_models[0] if self.available_tts_models else None
+
+        for tts_spec in self.available_tts_models:
+            if self.model_downloader.is_model_installed(tts_spec.model_id):
+                self.on_tts_model_select(tts_spec)
+                break
 
     def on_stt_model_select(self, model_spec: SpeechModelSpec) -> None:
         """Obsługa wybrania modelu STT."""
@@ -1262,9 +1269,14 @@ class DashboardController:
         logger.info(f"Wybrano model STT: {model_spec.name}")
 
     def on_tts_model_select(self, model_spec: SpeechModelSpec) -> None:
-        """Obsługa wybrania modelu TTS."""
+        """Obsługa wybrania modelu TTS oraz podpięcie lokalnego backendu Piper."""
         self.current_tts_model_spec = model_spec
-        logger.info(f"Wybrano model TTS: {model_spec.name}")
+        if self.model_downloader.is_model_installed(model_spec.model_id):
+            model_path = self.model_downloader.get_model_path(model_spec.model_id)
+            self.ai.voice.speech.set_tts_backend(PiperTTSBackend(model_path))
+            logger.info(f"Aktywowano Piper TTS: {model_spec.name} ({model_path})")
+        else:
+            logger.info(f"Wybrano model TTS: {model_spec.name}")
 
     def toggle_mic_enabled(self, enabled: bool) -> None:
         """Przełącza stan mikrofonu."""
@@ -2965,13 +2977,18 @@ class CarDoctorUI(BoxLayout):
                 self.on_scan_errors()
             self.status_label.text = res["message"]
 
-    def on_quick_voice_command(self, prompt: str) -> None:
-        """Wykonuje szybkie predefiniowane zapytanie głosowe."""
-        query, answer, _ = self.controller.handle_quick_voice_command(prompt)
-        self.voice_status_label.text = f'Komenda: "{query}"'
+    def _present_voice_response(self, prefix: str, query: str, answer: str, audio_bytes: bytes) -> None:
+        """Aktualizuje etykiety odpowiedzi asystenta i odtwarza syntezowaną mowę."""
+        self.voice_status_label.text = f'{prefix}: "{query}"'
         self.voice_response_label.text = answer
         self.status_label.text = f"Głos: {query}"
         self.report_summary_label.text = f"Odpowiedź asystenta głosowego:\n{answer}\n\n{DISCLAIMER_TEXT}"
+        play_wav_bytes_async(audio_bytes)
+
+    def on_quick_voice_command(self, prompt: str) -> None:
+        """Wykonuje szybkie predefiniowane zapytanie głosowe."""
+        query, answer, audio_bytes = self.controller.handle_quick_voice_command(prompt)
+        self._present_voice_response("Komenda", query, answer, audio_bytes)
 
     def on_voice_record_button(self, _btn=None) -> None:
         """Nagrywa mowę z mikrofonu i przetwarza przez STT -> Analiza -> TTS."""
@@ -2982,30 +2999,21 @@ class CarDoctorUI(BoxLayout):
             return
 
         self.voice_status_label.text = "● Nagrywanie dźwięku (3s)..."
-        query, answer, _ = self.controller.record_and_handle_voice()
-        self.voice_status_label.text = f'Rozpoznano mowę: "{query}"'
-        self.voice_response_label.text = answer
-        self.status_label.text = f"Głos: {query}"
-        self.report_summary_label.text = f"Odpowiedź asystenta głosowego:\n{answer}\n\n{DISCLAIMER_TEXT}"
+        query, answer, audio_bytes = self.controller.record_and_handle_voice()
+        self._present_voice_response("Rozpoznano mowę", query, answer, audio_bytes)
 
     def on_send_custom_voice_query(self, _btn=None) -> None:
         """Wysyła zapytanie wpisane ręcznie w polu tekstowym asystenta."""
         txt = self.voice_custom_input.text.strip()
         if not txt:
             txt = "Co z autem?"
-        query, answer, _ = self.controller.handle_voice_input(text_query=txt)
+        query, answer, audio_bytes = self.controller.handle_voice_input(text_query=txt)
         self.voice_custom_input.text = ""
-        self.voice_status_label.text = f'Zapytanie: "{query}"'
-        self.voice_response_label.text = answer
-        self.status_label.text = f"Głos: {query}"
-        self.report_summary_label.text = f"Odpowiedź asystenta głosowego:\n{answer}\n\n{DISCLAIMER_TEXT}"
+        self._present_voice_response("Zapytanie", query, answer, audio_bytes)
 
     def on_voice_assistant(self, _btn=None) -> None:
-        query, answer, _ = self.controller.handle_voice_input(text_query="Co z autem?")
-        self.voice_status_label.text = f'Komenda: "{query}"'
-        self.voice_response_label.text = answer
-        self.status_label.text = f"Głos: {query}"
-        self.report_summary_label.text = f"Odpowiedź asystenta głosowego:\n{answer}\n\n{DISCLAIMER_TEXT}"
+        query, answer, audio_bytes = self.controller.handle_voice_input(text_query="Co z autem?")
+        self._present_voice_response("Komenda", query, answer, audio_bytes)
 
     def on_toggle_agent_mode(self, _btn=None) -> None:
         """Przełącza tryb pracy asystenta AI między LIVE, POST_TRIP_ECO i ASK_USER."""
