@@ -342,6 +342,312 @@ STANDARD_DTC_DATABASE: dict[str, dict[str, Any]] = {
         "causes": ["Zwarcie lub przerwa w liniach magistrali CAN", "Awaria modułu ECU/ABS/Licznik"],
         "actions": ["Sprawdź napięcia magistrali CAN", "Zdiagnozuj stan zasilania modułów"],
     },
+    # ---------------- Rozrząd, paliwo, temperatura i czujniki ogólne P0 ----------------
+    "P0011": {
+        "title": "Położenie wałka rozrządu (Bank 1) - zbyt wczesne wyprzedzenie",
+        "description": "Nieprawidłowe działanie układu zmiennych faz rozrządu (VVT / Vanos / wariator).",
+        "urgency": "warning",
+        "causes": [
+            "Zanieczyszczony lub zacinający się elektrozawór zmiennych faz (OCV/VVT)",
+            "Zbyt niski poziom lub zużyty olej silnikowy",
+            "Rozciągnięty łańcuch rozrządu",
+        ],
+        "actions": [
+            "Sprawdź poziom i stan oleju silnikowego",
+            "Wyczyść lub przetestuj zawór sterujący fazami rozrządu (VVT)",
+            "Zweryfikuj nastawy rozrządu w blokach pomiarowych",
+        ],
+    },
+    "P0016": {
+        "title": "Korelacja położenia wału korbowego i wałka rozrządu (Bank 1)",
+        "description": "Rozbieżność fazy między wałem korbowym (CKP) a wałkiem rozrządu (CMP).",
+        "urgency": "critical",
+        "causes": [
+            "Rozciągnięty łańcuch lub przeskoczony pasek rozrządu",
+            "Uszkodzony napinacz rozrządu",
+            "Awaria czujnika CKP lub CMP",
+        ],
+        "actions": [
+            "Nie katuj silnika — skontroluj napięcie i znaki rozrządu przed dalszą jazdą",
+            "Sprawdź odczyt synchroniczności rozrządu i stan wtyczek CKP/CMP",
+        ],
+    },
+    "P0087": {
+        "title": "Zbyt niskie ciśnienie paliwa na listwie (Rail / Common Rail / FSI)",
+        "description": "Ciśnienie paliwa w układzie wysokiego ciśnienia spadło poniżej wartości zadanej.",
+        "urgency": "warning",
+        "causes": [
+            "Zatkany filtr paliwa",
+            "Zużyta pompa wysokiego ciśnienia (HPFP) lub zawór regulacji ciśnienia",
+            "Słaba pompa wstępna w zbiorniku lub zapowietrzenie układu",
+        ],
+        "actions": [
+            "Porównaj ciśnienie paliwa zadane vs rzeczywiste pod obciążeniem",
+            "Wymień filtr paliwa i sprawdź ciśnienie pompy w zbiorniku",
+        ],
+    },
+    "P0088": {
+        "title": "Zbyt wysokie ciśnienie paliwa na listwie (Rail)",
+        "description": "Ciśnienie paliwa przekracza bezpieczny limit sterownika ECU.",
+        "urgency": "critical",
+        "causes": [
+            "Zacięty zawór regulacji ciśnienia paliwa (DRV / N276)",
+            "Uszkodzony czujnik ciśnienia na listwie (FRP)",
+            "Niedrożny przewód powrotny paliwa",
+        ],
+        "actions": [
+            "Ogranicz jazdę i zweryfikuj zawór regulacji ciśnienia oraz czujnik listwy",
+        ],
+    },
+    "P0108": {
+        "title": "Czujnik ciśnienia bezwzględnego w kolektorze (MAP) - za wysokie napięcie",
+        "description": "Sygnał czujnika MAP wskazuje zbyt wysokie ciśnienie lub zwarcie do plusa.",
+        "urgency": "warning",
+        "causes": ["Uszkodzony czujnik MAP", "Zwarcie przewodu sygnałowego do +5V/+12V", "Przerwa masy czujnika"],
+        "actions": ["Odczytaj ciśnienie MAP na zgaszonym silniku (powinno wynosić ~98-102 kPa)"],
+    },
+    "P0113": {
+        "title": "Czujnik temperatury powietrza dolotowego (IAT) - za wysoki sygnał",
+        "description": "Przerwa w obwodzie czujnika IAT lub odczyt poniżej -40°C.",
+        "urgency": "info",
+        "causes": ["Odpięta wtyczka czujnika IAT/MAF", "Przerwany przewód lub uszkodzony termistor IAT"],
+        "actions": ["Sprawdź wtyczkę na rurze dolotowej oraz odczyt IAT na zimnym silniku"],
+    },
+    "P0118": {
+        "title": "Czujnik temperatury płynu chłodzącego (ECT) - za wysoki sygnał",
+        "description": "Przerwa w obwodzie czujnika ECT (sterownik może przejść w tryb awaryjny wentylatorów).",
+        "urgency": "warning",
+        "causes": ["Uszkodzony czujnik temperatury płynu (np. G62)", "Zaśniedziała lub wypięta wtyczka"],
+        "actions": ["Sprawdź złącze czujnika ECT i porównaj temperaturę z otoczeniem na zimnym silniku"],
+    },
+    "P0128": {
+        "title": "Termostat układu chłodzenia - temperatura poniżej progu regulacji",
+        "description": "Silnik zbyt wolno osiąga temperaturę roboczą lub nie dogrzewa się w trasie.",
+        "urgency": "info",
+        "causes": [
+            "Zacięty w pozycji otwartej termostat główny",
+            "Przekłamujący czujnik temperatury płynu ECT",
+        ],
+        "actions": [
+            "Obserwuj temperaturę płynu podczas jazdy trasą (jeśli spada poniżej ~75-80°C, wymień termostat)",
+        ],
+    },
+    "P0141": {
+        "title": "Obwód grzałki sondy lambda (Bank 1, Czujnik 2)",
+        "description": "Usterka elementu grzewczego tylnej sondy za katalizatorem.",
+        "urgency": "info",
+        "causes": ["Przepalona grzałka w sondzie lambda", "Przepalony bezpiecznik grzałek lub przerwa w wiązce"],
+        "actions": ["Zmierz rezystancję grzałki sondy oraz zasilanie +12V na wtyczce po zapłonie"],
+    },
+    "P0174": {
+        "title": "Układ paliwowy - mieszanka zbyt uboga (Bank 2)",
+        "description": "Zbyt dużo powietrza lub za mało paliwa w drugim rzędzie cylindrów (silniki V6/V8).",
+        "urgency": "warning",
+        "causes": ["Nieszczelność dolotu lub podciśnienia", "Słaba wydajność pompy paliwa", "Brudny MAF"],
+        "actions": ["Sprawdź szczelność dolotu oraz korekty paliwowe LTFT dla Bank 1 i Bank 2"],
+    },
+    "P0175": {
+        "title": "Układ paliwowy - mieszanka zbyt bogata (Bank 2)",
+        "description": "Nadmiar paliwa lub zaniżony dopływ powietrza w Bank 2.",
+        "urgency": "warning",
+        "causes": ["Cieknący wtryskiwacz", "Uszkodzony regulator ciśnienia paliwa", "Zanieczyszczony filtr powietrza"],
+        "actions": ["Sprawdź korekty paliwowe LTFT/STFT oraz szczelność wtryskiwaczy"],
+    },
+    "P0190": {
+        "title": "Czujnik ciśnienia na listwie paliwowej (FRP) - usterka obwodu",
+        "description": "Brak prawidłowego sygnału elektrycznego z czujnika ciśnienia paliwa.",
+        "urgency": "warning",
+        "causes": ["Uszkodzony czujnik FRP", "Uszkodzona wiązka lub wtyczka na listwie"],
+        "actions": ["Sprawdź wtyczkę czujnika na listwie paliwowej oraz napięcie zasilania 5V"],
+    },
+    "P0191": {
+        "title": "Czujnik ciśnienia na listwie paliwowej (FRP) - poza zakresem",
+        "description": "Sygnał ciśnienia paliwa jest niespójny lub skacze poza oczekiwane wartości.",
+        "urgency": "warning",
+        "causes": ["Zacinający się czujnik FRP", "Niestabilne ciśnienie z pompy paliwa"],
+        "actions": ["Zaloguj ciśnienie paliwa na biegu jałowym i przy przyspieszaniu"],
+    },
+    "P0201": {
+        "title": "Obwód wtryskiwacza - cylinder 1",
+        "description": "Przerwa lub zwarcie w obwodzie sterowania wtryskiwaczem cylindra 1.",
+        "urgency": "warning",
+        "causes": ["Przepalona cewka wtryskiwacza 1", "Przetarty przewód lub luźna wtyczka"],
+        "actions": ["Sprawdź wtyczkę wtryskiwacza 1 i zmierz jego rezystancję"],
+    },
+    "P0202": {
+        "title": "Obwód wtryskiwacza - cylinder 2",
+        "description": "Przerwa lub zwarcie w obwodzie sterowania wtryskiwaczem cylindra 2.",
+        "urgency": "warning",
+        "causes": ["Uszkodzony wtryskiwacz 2", "Przerwa lub zwarcie w wiązce"],
+        "actions": ["Sprawdź wtyczkę wtryskiwacza 2 i wiązkę przy listwie"],
+    },
+    "P0203": {
+        "title": "Obwód wtryskiwacza - cylinder 3",
+        "description": "Przerwa lub zwarcie w obwodzie sterowania wtryskiwaczem cylindra 3.",
+        "urgency": "warning",
+        "causes": ["Uszkodzony wtryskiwacz 3", "Przerwa w instalacji"],
+        "actions": ["Sprawdź wtyczkę wtryskiwacza 3 i jego oporność"],
+    },
+    "P0204": {
+        "title": "Obwód wtryskiwacza - cylinder 4",
+        "description": "Przerwa lub zwarcie w obwodzie sterowania wtryskiwaczem cylindra 4.",
+        "urgency": "warning",
+        "causes": ["Uszkodzony wtryskiwacz 4", "Uszkodzenie wiązki elektrycznej"],
+        "actions": ["Sprawdź wtyczkę wtryskiwacza 4 oraz przewody do ECU"],
+    },
+    "P0217": {
+        "title": "Przegrzanie silnika (zbyt wysoka temperatura płynu)",
+        "description": "Temperatura płynu chłodzącego przekroczyła bezpieczny próg krytyczny.",
+        "urgency": "critical",
+        "causes": [
+            "Ubytek płynu chłodzącego / wyciek z chłodnicy lub króćca",
+            "Zablokowany termostat lub awaria pompy wody",
+            "Niedziałający wentylator chłodnicy",
+        ],
+        "actions": [
+            "Natychmiast zatrzymaj pojazd i wyłącz silnik!",
+            "Nie odkręcaj korka zbiorniczka na gorącym silniku — sprawdź poziom płynu po ostygnięciu",
+        ],
+    },
+    "P0218": {
+        "title": "Przegrzanie automatycznej skrzyni biegów",
+        "description": "Temperatura oleju ATF w skrzyni biegów przekroczyła limit roboczy.",
+        "urgency": "critical",
+        "causes": ["Niski poziom lub zużyty olej ATF", "Zatkana chłodnica oleju skrzyni", "Jazda z dużym obciążeniem"],
+        "actions": ["Zatrzymaj pojazd na biegu P/N i pozwól skrzyni ostygnąć; sprawdź poziom i stan ATF"],
+    },
+    "P0325": {
+        "title": "Czujnik spalania stukowego (Knock Sensor 1) - usterka obwodu",
+        "description": "Brak sygnału z czujnika stuku; ECU opóźnia zapłon i ogranicza moc.",
+        "urgency": "warning",
+        "causes": ["Uszkodzony czujnik spalania stukowego", "Korozja lub przerwa na przewodzie ekranowanym"],
+        "actions": ["Sprawdź wtyczkę i dokręcenie czujnika na bloku silnika (momentem wg instrukcji)"],
+    },
+    "P0335": {
+        "title": "Czujnik położenia wału korbowego (CKP) - usterka obwodu",
+        "description": "Brak lub nieregularny sygnał prędkości wału — silnik może zgasnąć lub nie odpalać.",
+        "urgency": "critical",
+        "causes": ["Uszkodzony czujnik wału CKP (szczególnie na ciepło)", "Uszkodzona wiązka lub koło impulsowe"],
+        "actions": [
+            "Przygotuj się na możliwe zgaśnięcie silnika — sprawdź oporność i wtyczkę czujnika wału korbowego",
+        ],
+    },
+    "P0340": {
+        "title": "Czujnik położenia wałka rozrządu (CMP) - usterka obwodu",
+        "description": "Brak sygnału fazy wałka rozrządu (długie kręcenie przy rozruchu).",
+        "urgency": "warning",
+        "causes": ["Uszkodzony czujnik Halla wałka rozrządu (G40)", "Przerwa w zasilaniu 5V lub wiązce"],
+        "actions": ["Sprawdź wtyczkę czujnika wałka rozrządu i jego zasilanie po zapłonie"],
+    },
+    "P0380": {
+        "title": "Układ świec żarowych / przekaźnik grzania - usterka (Diesel)",
+        "description": "Awaria jednej lub kilku świec żarowych albo sterownika grzania.",
+        "urgency": "info",
+        "causes": ["Spalona świeca żarowa", "Uszkodzony moduł/przekaźnik świec żarowych"],
+        "actions": ["Zmierz oporność poszczególnych świec żarowych na zimnym silniku (prawidłowo < 1-2 Ω)"],
+    },
+    "P0404": {
+        "title": "Układ recyrkulacji spalin (EGR) - zakres / działanie",
+        "description": "Zawór EGR nie osiąga zadanej pozycji (zacina się od nagaru).",
+        "urgency": "warning",
+        "causes": ["Zapieczony nagarem zawór EGR", "Uszkodzony nastawnik lub potencjometr położenia EGR"],
+        "actions": ["Wykonaj test elementu wykonawczego zaworu EGR i oceń stopień zabrudzenia nagarem"],
+    },
+    "P0405": {
+        "title": "Czujnik położenia zaworu EGR - za niski sygnał",
+        "description": "Napięcie zwrotne z czujnika pozycji EGR poniżej progu.",
+        "urgency": "warning",
+        "causes": ["Uszkodzony czujnik w zaworze EGR", "Zwarcie do masy lub przerwa w wiązce"],
+        "actions": ["Sprawdź wtyczkę zaworu EGR pod kątem śniedzi i przetarć"],
+    },
+    "P0442": {
+        "title": "Układ EVAP - wykryta mała nieszczelność oparów paliwa",
+        "description": "Niewielki wyciek w układzie odpowietrzania zbiornika paliwa.",
+        "urgency": "info",
+        "causes": ["Niedokręcony lub zużyty korek wlewu paliwa", "Mikropęknięcie przewodu EVAP"],
+        "actions": ["Dokręć korek wlewu paliwa do kliknięcia i skasuj błąd po weryfikacji uszczelki"],
+    },
+    "P0446": {
+        "title": "Układ EVAP - usterka obwodu zaworu odpowietrzania",
+        "description": "Problem ze sterowaniem zaworem filtra z węglem aktywnym.",
+        "urgency": "info",
+        "causes": ["Zacięty zawór odpowietrzania EVAP", "Przerwa w obwodzie elektrycznym"],
+        "actions": ["Przetestuj zawór N80/EVAP w zakładce Testów wykonawczych"],
+    },
+    "P0505": {
+        "title": "Układ regulacji biegu jałowego (IAC) - usterka",
+        "description": "Falujące lub zbyt wysokie/niskie obroty biegu jałowego.",
+        "urgency": "warning",
+        "causes": ["Zabrudzona przepustnica / silniczek krokowy", "Nieszczelność dolotu (lewe powietrze)"],
+        "actions": ["Wyczyść przepustnicę i wykonaj jej adaptację"],
+    },
+    "P0524": {
+        "title": "Zbyt niskie ciśnienie oleju silnikowego",
+        "description": "Krytycznie niskie ciśnienie smarowania — bezpośrednie zagrożenie zatarcia silnika!",
+        "urgency": "critical",
+        "causes": [
+            "Krytycznie niski poziom oleju w misce",
+            "Zatkany smok olejowy lub zużyta pompa oleju",
+            "Uszkodzony czujnik ciśnienia oleju",
+        ],
+        "actions": [
+            "NATYCHMIAST wyłącz silnik!",
+            "Sprawdź poziom oleju na bagnecie; bez potwierdzenia ciśnienia manometrem nie uruchamiaj silnika",
+        ],
+    },
+    "P0562": {
+        "title": "Napięcie instalacji elektrycznej zbyt niskie",
+        "description": "Zasilanie sterownika spadło poniżej progu prawidłowego ładowania.",
+        "urgency": "warning",
+        "causes": [
+            "Słaby lub rozładowany akumulator",
+            "Niesprawny alternator / regulator napięcia",
+            "Słaba masa silnika",
+        ],
+        "actions": ["Zmierz napięcie bezpośrednio na klemach akumulatora (powinno wynosić 13.8-14.4V na silniku)"],
+    },
+    "P0563": {
+        "title": "Napięcie instalacji elektrycznej zbyt wysokie",
+        "description": "Przekroczony górny próg napięcia ładowania (> 15.5V) — ryzyko uszkodzenia elektroniki.",
+        "urgency": "critical",
+        "causes": ["Uszkodzony regulator napięcia w alternatorze"],
+        "actions": ["Ogranicz użycie auta i pilnie skontroluj alternator przed uszkodzeniem sterowników"],
+    },
+    "P0606": {
+        "title": "Błąd wewnętrzny procesora sterownika ECU/PCM",
+        "description": "Błąd pamięci lub watchdog wewnętrznego kontrolera silnika.",
+        "urgency": "critical",
+        "causes": ["Chwilowy spadek zasilania ECU", "Uszkodzenie sprzętowe lub programowe sterownika silnika"],
+        "actions": ["Sprawdź masy i przekaźnik zasilania ECU przed wymianą sterownika"],
+    },
+    "P0700": {
+        "title": "Układ sterowania skrzyni biegów (TCM) - żądanie Check Engine",
+        "description": "Sterownik skrzyni automatycznej zapisał kod usterki i prosi ECU o zapalenie kontrolki.",
+        "urgency": "warning",
+        "causes": ["Usterka czujnika lub elektrozaworu w skrzyni automatycznej"],
+        "actions": ["Odczytaj błędy bezpośrednio ze sterownika skrzyni biegów (TCM)"],
+    },
+    "P0715": {
+        "title": "Czujnik prędkości wałka wejściowego/turbiny skrzyni (ISS)",
+        "description": "Brak sygnału obrotów wejściowych automatycznej skrzyni biegów.",
+        "urgency": "warning",
+        "causes": ["Uszkodzony czujnik prędkości turbiny", "Przerwa w wiązce lub złączu skrzyni"],
+        "actions": ["Skontroluj złącze wiązki przy skrzyni biegów i poziom oleju ATF"],
+    },
+    "P0720": {
+        "title": "Czujnik prędkości wałka wyjściowego skrzyni biegów (OSS)",
+        "description": "Brak lub błędny sygnał prędkości wyjściowej skrzyni.",
+        "urgency": "warning",
+        "causes": ["Uszkodzony czujnik OSS", "Opiłki metalu na czujniku lub usterka wiązki"],
+        "actions": ["Sprawdź czujnik wyjściowy skrzyni biegów oraz wtyczkę"],
+    },
+    "U0101": {
+        "title": "Brak komunikacji CAN ze sterownikiem skrzyni biegów (TCM)",
+        "description": "Sterownik silnika lub ABS nie widzi modułu skrzyni automatycznej.",
+        "urgency": "warning",
+        "causes": ["Utrata zasilania TCM", "Uszkodzone złącze lub linia CAN przy skrzyni"],
+        "actions": ["Sprawdź bezpiecznik TCM oraz wtyczkę przy skrzyni biegów"],
+    },
 }
 
 DTC_KNOWLEDGE_BASE = STANDARD_DTC_DATABASE
@@ -403,10 +709,17 @@ class RuleBasedDiagnosticAI(DiagnosticAI):
             safe_to_drive = False
 
         rpm = vehicle_context.get("rpm", 0)
-        has_misfire = any(f.code.startswith("P030") for f in findings)
+        misfire_codes = [f.code for f in findings if f.code.startswith("P030")]
+        has_misfire = bool(misfire_codes)
         if has_misfire and rpm > 3000:
             safety_warnings.append(
                 "KRYTYCZNE: Wypadanie zapłonów przy wysokich obrotach grozi zniszczeniem katalizatora paliwem."
+            )
+            safe_to_drive = False
+        elif "P0300" in misfire_codes and len(misfire_codes) >= 2:
+            safety_warnings.append(
+                "KRYTYCZNE: Potwierdzone wielokrotne wypadanie zapłonów (P0300 + cylinder) — "
+                "grozi uszkodzeniem katalizatora i silnika. Zatrzymaj pojazd."
             )
             safe_to_drive = False
 

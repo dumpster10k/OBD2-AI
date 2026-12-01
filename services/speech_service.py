@@ -2,7 +2,12 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import re
+import shutil
+import subprocess
+import tempfile
+import threading
 import wave
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -287,14 +292,91 @@ class PiperTTSBackend(TTSBackend):
     def __init__(self, model_path: str | Path):
         self.model_path = Path(model_path)
 
+    @staticmethod
+    def _find_piper_bin() -> Optional[str]:
+        found = shutil.which("piper")
+        if found:
+            return found
+        local_bin = Path.home() / ".local" / "bin" / "piper"
+        if local_bin.is_file():
+            return str(local_bin)
+        return None
+
     def is_available(self) -> bool:
         return self.model_path.exists()
 
     def synthesize(self, text: str) -> bytes:
         if not self.is_available():
             raise RuntimeError(f"Plik modelu TTS nie istnieje: {self.model_path}")
+
+        piper_bin = self._find_piper_bin()
+        config_path = Path(f"{self.model_path}.json")
+        if piper_bin and config_path.exists():
+            # Czyścimy ewentualny markup Kivy przed syntezą mowy
+            clean_text = re.sub(r"\[/?[^\]]+\]", "", text).strip()
+            if clean_text:
+                tmp_path: Optional[str] = None
+                try:
+                    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
+                        tmp_path = tf.name
+                    proc = subprocess.run(
+                        [piper_bin, "--model", str(self.model_path), "--output_file", tmp_path],
+                        input=clean_text,
+                        text=True,
+                        capture_output=True,
+                        timeout=20,
+                    )
+                    if proc.returncode == 0 and os.path.exists(tmp_path):
+                        wav_data = Path(tmp_path).read_bytes()
+                        if len(wav_data) > 44:
+                            return wav_data
+                except Exception as exc:
+                    logger.warning("Błąd syntezy Piper TTS, używam fallbacku WAV: %s", exc)
+                finally:
+                    if tmp_path and os.path.exists(tmp_path):
+                        try:
+                            os.unlink(tmp_path)
+                        except OSError:
+                            pass
+
         # Fallback generowania WAV
         return MockTTSBackend().synthesize(text)
+
+
+def play_wav_bytes_async(wav_bytes: bytes) -> bool:
+    """Odtwarza bufor audio WAV w tle przez dostępny odtwarzacz systemowy (paplay/aplay/ffplay)."""
+    if not wav_bytes or len(wav_bytes) <= 512:
+        return False
+
+    player_cmd: Optional[list[str]] = None
+    if paplay := shutil.which("paplay"):
+        player_cmd = [paplay]
+    elif aplay := shutil.which("aplay"):
+        player_cmd = [aplay, "-q"]
+    elif ffplay := shutil.which("ffplay"):
+        player_cmd = [ffplay, "-nodisp", "-autoexit", "-loglevel", "quiet"]
+
+    if not player_cmd:
+        return False
+
+    def _play() -> None:
+        tmp_path: Optional[str] = None
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
+                tf.write(wav_bytes)
+                tmp_path = tf.name
+            subprocess.run([*player_cmd, tmp_path], capture_output=True, timeout=30)
+        except Exception as exc:
+            logger.warning("Nie udało się odtworzyć audio TTS: %s", exc)
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+
+    threading.Thread(target=_play, daemon=True).start()
+    return True
 
 
 class SpeechService:
@@ -511,7 +593,27 @@ class VoiceDiagnosticAssistant:
                 response_text = f"Możesz kontynuować ostrożną jazdę do najbliższego serwisu. {report.summary}"
         elif intent == VoiceIntent.VEHICLE_HEALTH:
             report = self.diagnostic.analyze(context)
-            response_text = f"Raport stanu pojazdu: {report.summary} Poziom pilności: {report.overall_urgency.upper()}."
+            findings_desc = ", ".join(f"{f.code} ({f.title})" for f in report.dtc_findings)
+            stop_notice = " ZATRZYMAJ POJAZD!" if not report.safe_to_drive else ""
+            base_msg = f"Raport stanu pojazdu [{report.overall_urgency.upper()}]:{stop_notice} {report.summary}"
+            if findings_desc:
+                base_msg += f" Wykryto: {findings_desc}."
+            if report.safety_warnings:
+                base_msg += f" {report.safety_warnings[0]}"
+
+            from services.llm_engine import MockLLMBackend
+
+            if report.dtc_findings and not isinstance(getattr(self.llm, "backend", None), MockLLMBackend):
+                llm_detail = self.llm.ask(
+                    f"Kierowca pyta: '{cleaned_query}'. Wykryte usterki: {findings_desc}. "
+                    f"Status bezpieczeństwa: {'STOP JAZDY' if not report.safe_to_drive else 'Ostrożna jazda'}. "
+                    "Wyjaśnij krótko co się dzieje i co zrobić.",
+                    vehicle_context=context,
+                    max_tokens=160,
+                )
+                response_text = f"{base_msg}\n\n{llm_detail}"
+            else:
+                response_text = base_msg
         else:
             # Ogólne zapytanie techniczne do LLM
             response_text = self.llm.ask(cleaned_query, vehicle_context=context, max_tokens=150)

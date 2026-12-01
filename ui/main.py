@@ -63,6 +63,7 @@ class WidgetStub:
 
 try:
     from kivy.app import App
+    from kivy.core.text import LabelBase
     from kivy.core.window import Window
     from kivy.graphics import Color, Line, Rectangle, RoundedRectangle
     from kivy.uix.boxlayout import BoxLayout
@@ -74,9 +75,24 @@ try:
     from kivy.uix.textinput import TextInput
     from kivy.uix.widget import Widget
 
+    _dejavu_regular = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+    _dejavu_bold = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
+    if _dejavu_regular.exists():
+        LabelBase.register(
+            name="Roboto",
+            fn_regular=str(_dejavu_regular),
+            fn_bold=str(_dejavu_bold) if _dejavu_bold.exists() else str(_dejavu_regular),
+        )
+
+    _material_icons_path = Path(project_root) / "assets" / "fonts" / "MaterialIcons-Regular.ttf"
+    MATERIAL_ICONS_AVAILABLE = _material_icons_path.exists()
+    if MATERIAL_ICONS_AVAILABLE:
+        LabelBase.register(name="MaterialIcons", fn_regular=str(_material_icons_path))
+
     KIVY_AVAILABLE = True
 except ImportError:
     KIVY_AVAILABLE = False
+    MATERIAL_ICONS_AVAILABLE = False
 
     class App:
         def build(self) -> Any:
@@ -140,7 +156,9 @@ from services.model_downloader import (
 from services.sensor_manager import SensorManager
 from services.speech_service import (
     RECOMMENDED_SPEECH_MODELS,
+    PiperTTSBackend,
     SpeechModelSpec,
+    play_wav_bytes_async,
 )
 from services.telemetry_harvester import TelemetryHarvester
 from services.telemetry_logger import TelemetryLogger
@@ -152,6 +170,32 @@ from services.telemetry_metrics import (
 )
 from services.user_preferences import AgentAnalysisMode, UserPreferencesManager
 from services.vehicle_profiler import VehicleProfile, VehicleProfiler
+
+# Ikony Material Icons (codepointy z assets/fonts/MaterialIcons-Regular.ttf)
+ICON_CAR = "\ue531"
+ICON_SPEED = "\ue9e4"
+ICON_SENSORS = "\ue51e"
+ICON_CHARTS = "\ue6e1"
+ICON_WARNING = "\ue002"
+ICON_SETTINGS = "\ue8b8"
+ICON_TUNE = "\ue429"
+ICON_MIC = "\ue029"
+ICON_MIC_OFF = "\ue02b"
+ICON_BLUETOOTH = "\ue1a7"
+ICON_BATTERY = "\ue1a3"
+ICON_REFRESH = "\ue5d5"
+ICON_RECORD = "\ue061"
+ICON_DELETE = "\ue872"
+ICON_AI = "\uf06c"
+ICON_BUILD = "\ue869"
+
+
+def icon_text(codepoint: str, text: str) -> str:
+    """Zwraca etykietę z ikoną MaterialIcons w formacie Kivy markup."""
+    if MATERIAL_ICONS_AVAILABLE:
+        return f"[font=MaterialIcons]{codepoint}[/font] {text}"
+    return text
+
 
 logger = logging.getLogger(__name__)
 
@@ -169,35 +213,35 @@ COLOR_TEXT_MUTED = (0.58, 0.64, 0.72, 1.0)  # Tekst pomocniczy #94A3B8
 # Profile połączeń z adapterem OBD (Mobile Bluetooth vs Laptop USB / Bluetooth)
 CONNECTION_PROFILES: dict[str, dict[str, Any]] = {
     "mobile_bt": {
-        "name": "📱 Mobile Bluetooth (Android / iOS)",
+        "name": "■ Mobile Bluetooth (Android / iOS)",
         "type": "bluetooth",
         "port": "OBDII",
         "baudrate": 38400,
         "description": "Bezprzewodowy profil Bluetooth SPP dla smartfonów i tabletów.",
     },
     "laptop_usb_linux": {
-        "name": "💻 Laptop USB (Linux / macOS)",
+        "name": "■ Laptop USB (Linux / macOS)",
         "type": "usb",
         "port": "/dev/ttyUSB0",
         "baudrate": 115200,
         "description": "Przewodowy port szeregowy USB FTDI/CH340 dla systemów Linux.",
     },
     "laptop_usb_win": {
-        "name": "💻 Laptop USB (Windows COM)",
+        "name": "■ Laptop USB (Windows COM)",
         "type": "usb",
         "port": "COM3",
         "baudrate": 38400,
         "description": "Wirtualny port COM adaptera USB ELM327 pod Windows.",
     },
     "laptop_bt": {
-        "name": "💻 Laptop Bluetooth (RFCOMM)",
+        "name": "■ Laptop Bluetooth (RFCOMM)",
         "type": "bluetooth",
         "port": "/dev/rfcomm0",
         "baudrate": 38400,
         "description": "Powiązany port Bluetooth RFCOMM na komputerze przenośnym.",
     },
     "auto": {
-        "name": "🔍 Automatyczne wykrywanie",
+        "name": "◎ Automatyczne wykrywanie",
         "type": "auto",
         "port": "",
         "baudrate": 0,
@@ -310,7 +354,7 @@ class TelemetryChart(StyledCard):
         # 1. Pasek nagłówka z przełącznikiem metryk
         header_box = BoxLayout(size_hint_y=None, height=28, spacing=6)
         self.chart_title = Label(
-            text="📈 WYKRES TELEMETRII (OBROTY - RPM)",
+            text="▲ WYKRES TELEMETRII (OBROTY - RPM)",
             font_size="13sp",
             bold=True,
             color=COLOR_TEXT_MUTED,
@@ -397,12 +441,12 @@ class TelemetryChart(StyledCard):
     def set_metric(self, metric: str) -> None:
         self.current_metric = metric
         titles = {
-            "rpm": "📈 WYKRES TELEMETRII (OBROTY - RPM)",
-            "speed": "📈 WYKRES TELEMETRII (PRĘDKOŚĆ - KM/H)",
-            "coolant_temp": "📈 WYKRES TELEMETRII (PŁYN CHŁODZĄCY - °C)",
-            "voltage": "📈 WYKRES TELEMETRII (NAPIĘCIE - V)",
+            "rpm": "▲ WYKRES TELEMETRII (OBROTY - RPM)",
+            "speed": "▲ WYKRES TELEMETRII (PRĘDKOŚĆ - KM/H)",
+            "coolant_temp": "▲ WYKRES TELEMETRII (PŁYN CHŁODZĄCY - °C)",
+            "voltage": "▲ WYKRES TELEMETRII (NAPIĘCIE - V)",
         }
-        self.chart_title.text = titles.get(metric, "📈 WYKRES TELEMETRII")
+        self.chart_title.text = titles.get(metric, "▲ WYKRES TELEMETRII")
         btns = {
             "rpm": self.btn_rpm,
             "speed": self.btn_speed,
@@ -499,7 +543,7 @@ class DialGaugeWidget(StyledCard):
         header_box = BoxLayout(size_hint_y=None, height=22)
         title_text = self.threshold.name.upper() if self.threshold else metric_id.upper()
         self.title_label = Label(
-            text=f"⏱️ {title_text}",
+            text=f"↻ {title_text}",
             font_size="11sp",
             bold=True,
             color=COLOR_TEXT_MUTED,
@@ -593,6 +637,7 @@ class DashboardController:
         ai_engine: Optional[AIEngine] = None,
         telemetry_logger: Optional[TelemetryLogger] = None,
         model_downloader: Optional[ModelDownloader] = None,
+        preferences_manager: Optional[UserPreferencesManager] = None,
     ):
         self.obd = obd_client or OBDClient()
         self.ai = ai_engine or AIEngine()
@@ -658,7 +703,7 @@ class DashboardController:
         )
         self.sensor_manager: SensorManager = SensorManager.with_full_database()
         self.vehicle_profile: VehicleProfile = VehicleProfiler.detect_profile()
-        self.preferences_mgr: UserPreferencesManager = UserPreferencesManager()
+        self.preferences_mgr: UserPreferencesManager = preferences_manager or UserPreferencesManager()
         self.knowledge_base: DiagnosticKnowledgeBase = DiagnosticKnowledgeBase()
         self.agent_advisor: AgentAdvisor = AgentAdvisor(
             llm_engine=getattr(self.ai, "llm_engine", None),
@@ -900,6 +945,51 @@ class DashboardController:
         }
         return self.knowledge_base.lookup_dtc(code, vehicle_context=ctx, allow_web_search=allow_web)
 
+    def lookup_dtc_details(self, code: str, allow_web: bool = False) -> dict[str, Any]:
+        """Zwraca rozbudowane szczegóły, przyczyny i rady dla kodu DTC (baza P0 + AI)."""
+        normalized = code.strip().upper()
+        if not normalized:
+            return {"code": "", "found": False, "formatted_text": "Wpisz kod błędu DTC (np. P0300, P0128)."}
+
+        from services.diagnostic_ai import STANDARD_DTC_DATABASE
+        from services.llm_engine import MockLLMBackend
+
+        res = self.lookup_dtc_knowledge(normalized, allow_web=allow_web)
+        lines = [f"[{normalized}] {res.title}"]
+        if res.description:
+            lines.append(res.description)
+        if res.possible_causes:
+            lines.append("Możliwe przyczyny: " + "; ".join(res.possible_causes[:4]))
+
+        actions = list(STANDARD_DTC_DATABASE.get(normalized, {}).get("actions", []))
+        if actions:
+            lines.append("Rady / kroki serwisowe: " + " | ".join(actions[:3]))
+
+        if res.diagnostic_procedure:
+            steps = "; ".join(getattr(s, "title", str(s)) for s in res.diagnostic_procedure.steps[:3])
+            lines.append(f"Procedura ({res.diagnostic_procedure.title}): {steps}")
+
+        question = getattr(res, "question_for_user", "")
+        if question and not res.possible_causes:
+            lines.append(question)
+
+        # Jeśli podłączono realny LLM (np. LM Studio / GGUF), dodajemy krótką radę ekspercką
+        if not isinstance(getattr(self.ai.llm, "backend", None), MockLLMBackend):
+            ctx = dict(self.telemetry)
+            ctx["dtc_codes"] = [normalized]
+            llm_tip = self.ai.ask_llm(
+                f"Podaj krótkie praktyczne rady warsztatowe dla błędu {normalized} ({res.title}).",
+                vehicle_context=ctx,
+            )
+            lines.append(f"Asystent AI: {llm_tip}")
+
+        return {
+            "code": normalized,
+            "found": bool(res.possible_causes or actions or res.diagnostic_procedure),
+            "title": res.title,
+            "formatted_text": "\n".join(lines),
+        }
+
     def get_diagnostic_procedure(self, code_or_id: str) -> Optional[DiagnosticProcedure]:
         """Zwraca gotowy schemat procedury krok po kroku powiązany z usterką."""
         from services.diagnostic_knowledge_base import DiagnosticProcedureRegistry
@@ -1009,7 +1099,7 @@ class DashboardController:
         if alert:
             self.latest_agent_alert = alert
             if self.preferences_mgr.profile.voice_alerts_during_drive:
-                self.voice_status_text = f"🚨 {alert}"
+                self.voice_status_text = f"⚠ {alert}"
 
     def set_agent_mode(self, mode: AgentAnalysisMode | str, remember: bool = False) -> None:
         """Zmienia tryb pracy agenta (LIVE / POST_TRIP_ECO / ASK_USER)."""
@@ -1162,11 +1252,16 @@ class DashboardController:
     # Speech models configuration
     # ---------------------------------------------------------------------
     def load_available_speech_models(self) -> None:
-        """Pobiera listę dostępnych modeli mowy."""
+        """Pobiera listę dostępnych modeli mowy i aktywuje zainstalowany głos Piper TTS."""
         self.available_stt_models = [m for m in RECOMMENDED_SPEECH_MODELS.values() if m.type == "stt"]
         self.available_tts_models = [m for m in RECOMMENDED_SPEECH_MODELS.values() if m.type == "tts"]
         self.current_stt_model_spec = self.available_stt_models[0] if self.available_stt_models else None
         self.current_tts_model_spec = self.available_tts_models[0] if self.available_tts_models else None
+
+        for tts_spec in self.available_tts_models:
+            if self.model_downloader.is_model_installed(tts_spec.model_id):
+                self.on_tts_model_select(tts_spec)
+                break
 
     def on_stt_model_select(self, model_spec: SpeechModelSpec) -> None:
         """Obsługa wybrania modelu STT."""
@@ -1174,9 +1269,14 @@ class DashboardController:
         logger.info(f"Wybrano model STT: {model_spec.name}")
 
     def on_tts_model_select(self, model_spec: SpeechModelSpec) -> None:
-        """Obsługa wybrania modelu TTS."""
+        """Obsługa wybrania modelu TTS oraz podpięcie lokalnego backendu Piper."""
         self.current_tts_model_spec = model_spec
-        logger.info(f"Wybrano model TTS: {model_spec.name}")
+        if self.model_downloader.is_model_installed(model_spec.model_id):
+            model_path = self.model_downloader.get_model_path(model_spec.model_id)
+            self.ai.voice.speech.set_tts_backend(PiperTTSBackend(model_path))
+            logger.info(f"Aktywowano Piper TTS: {model_spec.name} ({model_path})")
+        else:
+            logger.info(f"Wybrano model TTS: {model_spec.name}")
 
     def toggle_mic_enabled(self, enabled: bool) -> None:
         """Przełącza stan mikrofonu."""
@@ -1225,7 +1325,8 @@ class CarDoctorUI(BoxLayout):
             spacing=3,
         )
         self.title_label = Label(
-            text="⚡ AI CAR DOCTOR",
+            text=icon_text(ICON_CAR, "AI CAR DOCTOR"),
+            markup=True,
             font_size="20sp",
             bold=True,
             size_hint_y=None,
@@ -1254,34 +1355,39 @@ class CarDoctorUI(BoxLayout):
             bg_color=(0.08, 0.11, 0.18, 1.0),
         )
         self.bar_obd_status = Label(
-            text="🔌 OBD: Rozłączony",
+            text=icon_text(ICON_BLUETOOTH, "OBD: Rozłączony"),
+            markup=True,
             font_size="10sp",
             bold=True,
             color=COLOR_TEXT_MUTED,
             size_hint_x=0.25,
         )
         self.bar_vehicle_profile = Label(
-            text="🚗 Profil: Standard",
+            text=icon_text(ICON_CAR, "Profil: Standard"),
+            markup=True,
             font_size="10sp",
             color=COLOR_PRIMARY,
             size_hint_x=0.28,
         )
         self.bar_voltage = Label(
-            text="🔋 0.0 V",
+            text=icon_text(ICON_BATTERY, "0.0 V"),
+            markup=True,
             font_size="10sp",
             bold=True,
             color=COLOR_SUCCESS,
             size_hint_x=0.17,
         )
         self.bar_speed = Label(
-            text="🏎️ 0 km/h",
+            text=icon_text(ICON_SPEED, "0 km/h"),
+            markup=True,
             font_size="10sp",
             bold=True,
             color=(0.06, 0.73, 0.85, 1.0),
             size_hint_x=0.18,
         )
         self.bar_mic = Label(
-            text="🎙️ Mic: ON",
+            text=icon_text(ICON_MIC, "Mic: ON"),
+            markup=True,
             font_size="10sp",
             color=COLOR_SUCCESS if self.controller.mic_enabled else COLOR_DANGER,
             size_hint_x=0.14,
@@ -1298,7 +1404,8 @@ class CarDoctorUI(BoxLayout):
         self.tab_nav_bar = GridLayout(cols=6, spacing=4, size_hint_y=None, height=36)
 
         self.btn_tab_dash = Button(
-            text="🏎️ Pulpit",
+            text=icon_text(ICON_SPEED, "Pulpit"),
+            markup=True,
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1308,7 +1415,8 @@ class CarDoctorUI(BoxLayout):
         self.tab_nav_bar.add_widget(self.btn_tab_dash)
 
         self.btn_tab_sensors = Button(
-            text="📊 Sensory",
+            text=icon_text(ICON_SENSORS, "Sensory"),
+            markup=True,
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1318,7 +1426,8 @@ class CarDoctorUI(BoxLayout):
         self.tab_nav_bar.add_widget(self.btn_tab_sensors)
 
         self.btn_tab_charts = Button(
-            text="📈 Wykresy",
+            text=icon_text(ICON_CHARTS, "Wykresy"),
+            markup=True,
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1328,7 +1437,8 @@ class CarDoctorUI(BoxLayout):
         self.tab_nav_bar.add_widget(self.btn_tab_charts)
 
         self.btn_tab_diag = Button(
-            text="🚨 Diagnoza",
+            text=icon_text(ICON_WARNING, "Diagnoza"),
+            markup=True,
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1338,7 +1448,8 @@ class CarDoctorUI(BoxLayout):
         self.tab_nav_bar.add_widget(self.btn_tab_diag)
 
         self.btn_tab_settings = Button(
-            text="⚙️ Opcje",
+            text=icon_text(ICON_SETTINGS, "Opcje"),
+            markup=True,
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1348,7 +1459,8 @@ class CarDoctorUI(BoxLayout):
         self.tab_nav_bar.add_widget(self.btn_tab_settings)
 
         self.btn_tab_all = Button(
-            text="📋 Pełny",
+            text=icon_text(ICON_TUNE, "Pełny"),
+            markup=True,
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1369,9 +1481,11 @@ class CarDoctorUI(BoxLayout):
         # ---------------------------------------------------------------------
         # A. Modele mowy (STT/TTS)
         # ---------------------------------------------------------------------
-        speech_selector_box = BoxLayout(orientation="vertical", size_hint_y=None, height=140, spacing=5)
+        speech_selector_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=5)
+        if hasattr(speech_selector_box, "setter"):
+            speech_selector_box.bind(minimum_height=speech_selector_box.setter("height"))
         self.speech_status_label = Label(
-            text="🎙️ STT: Nie wybrano | 🗣️ TTS: Nie wybrano | Mikrofon: ON",
+            text="◉ STT: Nie wybrano | ▶ TTS: Nie wybrano | Mikrofon: ON",
             size_hint_y=None,
             height=28,
             font_size=12,
@@ -1380,6 +1494,8 @@ class CarDoctorUI(BoxLayout):
         speech_selector_box.add_widget(self.speech_status_label)
 
         self.speech_grid = GridLayout(cols=2, spacing=5, size_hint_y=None)
+        if hasattr(self.speech_grid, "setter"):
+            self.speech_grid.bind(minimum_height=self.speech_grid.setter("height"))
         self.speech_grid.cols = 2
         self._create_speech_model_cards()
         speech_selector_box.add_widget(self.speech_grid)
@@ -1387,9 +1503,11 @@ class CarDoctorUI(BoxLayout):
         # ---------------------------------------------------------------------
         # B. Modele AI (LLM)
         # ---------------------------------------------------------------------
-        model_selector_box = BoxLayout(orientation="vertical", size_hint_y=None, height=160, spacing=5)
+        model_selector_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=5)
+        if hasattr(model_selector_box, "setter"):
+            model_selector_box.bind(minimum_height=model_selector_box.setter("height"))
         self.model_status_label = Label(
-            text="🤖 Model AI: Nie wybrano",
+            text="◆ Model AI: Nie wybrano",
             size_hint_y=None,
             height=30,
             font_size=14,
@@ -1397,6 +1515,8 @@ class CarDoctorUI(BoxLayout):
         )
         model_selector_box.add_widget(self.model_status_label)
         self.models_grid = GridLayout(cols=1, spacing=5, size_hint_y=None)
+        if hasattr(self.models_grid, "setter"):
+            self.models_grid.bind(minimum_height=self.models_grid.setter("height"))
         self._create_model_cards()
         model_selector_box.add_widget(self.models_grid)
 
@@ -1479,7 +1599,7 @@ class CarDoctorUI(BoxLayout):
         telemetry_container.add_widget(self.grid_telemetry)
 
         self.refresh_telemetry_btn = Button(
-            text="🔄 Odśwież telemetrię",
+            text="↻ Odśwież telemetrię",
             font_size="13sp",
             bold=True,
             size_hint_y=None,
@@ -1508,7 +1628,7 @@ class CarDoctorUI(BoxLayout):
 
         settings_header = BoxLayout(size_hint_y=None, height=24, spacing=6)
         settings_title = Label(
-            text="⚙️ USTAWIENIA POŁĄCZENIA OBD-II",
+            text="⚙ USTAWIENIA POŁĄCZENIA OBD-II",
             font_size="13sp",
             bold=True,
             color=COLOR_TEXT_MUTED,
@@ -1523,7 +1643,7 @@ class CarDoctorUI(BoxLayout):
         profiles_grid = GridLayout(cols=5, spacing=4, size_hint_y=None, height=34)
 
         self.btn_prof_mobile_bt = Button(
-            text="📱 Mobile BT",
+            text="■ Mobile BT",
             font_size="10sp",
             bold=True,
             background_normal="",
@@ -1533,7 +1653,7 @@ class CarDoctorUI(BoxLayout):
         profiles_grid.add_widget(self.btn_prof_mobile_bt)
 
         self.btn_prof_laptop_linux = Button(
-            text="💻 Linux USB",
+            text="■ Linux USB",
             font_size="10sp",
             bold=True,
             background_normal="",
@@ -1543,7 +1663,7 @@ class CarDoctorUI(BoxLayout):
         profiles_grid.add_widget(self.btn_prof_laptop_linux)
 
         self.btn_prof_laptop_win = Button(
-            text="💻 Win COM",
+            text="■ Win COM",
             font_size="10sp",
             bold=True,
             background_normal="",
@@ -1553,7 +1673,7 @@ class CarDoctorUI(BoxLayout):
         profiles_grid.add_widget(self.btn_prof_laptop_win)
 
         self.btn_prof_laptop_bt = Button(
-            text="💻 Laptop BT",
+            text="■ Laptop BT",
             font_size="10sp",
             bold=True,
             background_normal="",
@@ -1563,7 +1683,7 @@ class CarDoctorUI(BoxLayout):
         profiles_grid.add_widget(self.btn_prof_laptop_bt)
 
         self.btn_prof_auto = Button(
-            text="🔍 Auto",
+            text="◎ Auto",
             font_size="10sp",
             bold=True,
             background_normal="",
@@ -1601,7 +1721,7 @@ class CarDoctorUI(BoxLayout):
         # Wiersz akcji połączenia
         conn_actions = BoxLayout(size_hint_y=None, height=36, spacing=8)
         self.connect_btn = Button(
-            text="🔌 Połącz z adapterem",
+            text="⚡ Połącz z adapterem",
             font_size="12sp",
             bold=True,
             size_hint_x=0.65,
@@ -1624,7 +1744,7 @@ class CarDoctorUI(BoxLayout):
 
         # Etykieta statusu połączenia
         self.connection_status_label = Label(
-            text="Aktywny profil: 📱 Mobile Bluetooth (OBDII, 38400 baud)",
+            text="Aktywny profil: ■ Mobile Bluetooth (OBDII, 38400 baud)",
             font_size="11sp",
             color=COLOR_TEXT_MUTED,
             size_hint_y=None,
@@ -1647,7 +1767,7 @@ class CarDoctorUI(BoxLayout):
 
         sim_header = BoxLayout(size_hint_y=None, height=26, spacing=6)
         sim_title = Label(
-            text="🎮 SYMULATOR USTEREK (DEMO)",
+            text="▶ SYMULATOR USTEREK (DEMO)",
             font_size="13sp",
             bold=True,
             color=COLOR_TEXT_MUTED,
@@ -1672,7 +1792,7 @@ class CarDoctorUI(BoxLayout):
         scenarios_grid = GridLayout(cols=3, spacing=6, size_hint_y=None, height=72)
 
         self.btn_scen_clean = Button(
-            text="🟢 Czysty (OK)",
+            text="● Czysty (OK)",
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1682,7 +1802,7 @@ class CarDoctorUI(BoxLayout):
         scenarios_grid.add_widget(self.btn_scen_clean)
 
         self.btn_scen_misfire = Button(
-            text="🟡 Misfire P0300",
+            text="● Misfire P0300",
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1692,7 +1812,7 @@ class CarDoctorUI(BoxLayout):
         scenarios_grid.add_widget(self.btn_scen_misfire)
 
         self.btn_scen_overheat = Button(
-            text="🔴 Przegrzanie P0217",
+            text="● Przegrzanie P0217",
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1702,7 +1822,7 @@ class CarDoctorUI(BoxLayout):
         scenarios_grid.add_widget(self.btn_scen_overheat)
 
         self.btn_scen_lean = Button(
-            text="🟠 Uboga P0171",
+            text="● Uboga P0171",
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1712,7 +1832,7 @@ class CarDoctorUI(BoxLayout):
         scenarios_grid.add_widget(self.btn_scen_lean)
 
         self.btn_scen_volt = Button(
-            text="🔋 Akumulator P0562",
+            text="⚡ Akumulator P0562",
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1729,13 +1849,14 @@ class CarDoctorUI(BoxLayout):
         self.report_card = StyledCard(
             orientation="vertical",
             size_hint_y=None,
-            height=200,
             padding=[16, 14, 16, 14],
             spacing=8,
         )
+        if hasattr(self.report_card, "setter"):
+            self.report_card.bind(minimum_height=self.report_card.setter("height"))
 
         report_title = Label(
-            text="🧠 ANALIZA DIAGNOSTYCZNA AI",
+            text="◎ ANALIZA DIAGNOSTYCZNA AI",
             font_size="13sp",
             bold=True,
             size_hint_y=None,
@@ -1757,10 +1878,17 @@ class CarDoctorUI(BoxLayout):
         self.report_summary_label = Label(
             text=f"Brak wykrytych usterek.\n\n{DISCLAIMER_TEXT}",
             font_size="12sp",
+            size_hint_y=None,
+            height=80,
             halign="left",
             valign="top",
             color=(0.88, 0.90, 0.94, 1.0),
         )
+        if KIVY_AVAILABLE and hasattr(self.report_summary_label, "bind"):
+            self.report_summary_label.bind(
+                width=lambda inst, w: setattr(inst, "text_size", (w, None)),
+                texture_size=lambda inst, ts: setattr(inst, "height", max(40, ts[1] + 8)),
+            )
         self.report_card.add_widget(self.report_summary_label)
 
         # ---------------------------------------------------------------------
@@ -1769,14 +1897,15 @@ class CarDoctorUI(BoxLayout):
         self.voice_card = StyledCard(
             orientation="vertical",
             size_hint_y=None,
-            height=290,
             padding=[16, 14, 16, 14],
             spacing=8,
         )
+        if hasattr(self.voice_card, "setter"):
+            self.voice_card.bind(minimum_height=self.voice_card.setter("height"))
 
         voice_header = BoxLayout(orientation="horizontal", size_hint_y=None, height=28)
         voice_title = Label(
-            text="🎙️ ASYSTENT GŁOSOWY KIEROWCY (HANDS-FREE)",
+            text="◉ ASYSTENT GŁOSOWY KIEROWCY (HANDS-FREE)",
             font_size="13sp",
             bold=True,
             halign="left",
@@ -1789,7 +1918,7 @@ class CarDoctorUI(BoxLayout):
         quick_grid = GridLayout(cols=3, spacing=6, size_hint_y=None, height=72)
 
         self.btn_cmd_temp = Button(
-            text="🌡️ Temp. cieczy",
+            text="◉ Temp. cieczy",
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1801,7 +1930,7 @@ class CarDoctorUI(BoxLayout):
         quick_grid.add_widget(self.btn_cmd_temp)
 
         self.btn_cmd_volt = Button(
-            text="🔋 Akumulator",
+            text="⚡ Akumulator",
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1811,7 +1940,7 @@ class CarDoctorUI(BoxLayout):
         quick_grid.add_widget(self.btn_cmd_volt)
 
         self.btn_cmd_dtc = Button(
-            text="🚨 Błędy DTC",
+            text="⚠ Błędy DTC",
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1821,7 +1950,7 @@ class CarDoctorUI(BoxLayout):
         quick_grid.add_widget(self.btn_cmd_dtc)
 
         self.btn_cmd_safe = Button(
-            text="🛡️ Czy jechać?",
+            text="◆ Czy jechać?",
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1831,7 +1960,7 @@ class CarDoctorUI(BoxLayout):
         quick_grid.add_widget(self.btn_cmd_safe)
 
         self.btn_cmd_speed = Button(
-            text="🏎️ Prędkość/RPM",
+            text="▶ Prędkość/RPM",
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1843,7 +1972,7 @@ class CarDoctorUI(BoxLayout):
         quick_grid.add_widget(self.btn_cmd_speed)
 
         self.btn_cmd_help = Button(
-            text="❓ Pomoc",
+            text="? Pomoc",
             font_size="11sp",
             bold=True,
             background_normal="",
@@ -1858,7 +1987,7 @@ class CarDoctorUI(BoxLayout):
         voice_live_row = BoxLayout(orientation="horizontal", spacing=6, size_hint_y=None, height=36)
 
         self.btn_voice_record = Button(
-            text="🎙️ Nagraj (3s)",
+            text="◉ Nagraj (3s)",
             font_size="12sp",
             bold=True,
             size_hint_x=0.35,
@@ -1902,10 +2031,16 @@ class CarDoctorUI(BoxLayout):
             text=init_mic_msg,
             font_size="11sp",
             size_hint_y=None,
-            height=20,
+            height=24,
             halign="left",
+            valign="middle",
             color=COLOR_TEXT_MUTED,
         )
+        if KIVY_AVAILABLE and hasattr(self.voice_status_label, "bind"):
+            self.voice_status_label.bind(
+                width=lambda inst, w: setattr(inst, "text_size", (w, None)),
+                texture_size=lambda inst, ts: setattr(inst, "height", max(20, ts[1] + 4)),
+            )
         self.voice_card.add_widget(self.voice_status_label)
 
         self.voice_response_label = Label(
@@ -1917,13 +2052,18 @@ class CarDoctorUI(BoxLayout):
             valign="top",
             color=(0.90, 0.92, 0.96, 1.0),
         )
+        if KIVY_AVAILABLE and hasattr(self.voice_response_label, "bind"):
+            self.voice_response_label.bind(
+                width=lambda inst, w: setattr(inst, "text_size", (w, None)),
+                texture_size=lambda inst, ts: setattr(inst, "height", max(40, ts[1] + 8)),
+            )
         self.voice_card.add_widget(self.voice_response_label)
 
         # ---------------------------------------------------------------------
         # I. Przyciski akcji diagnostycznych i logowania
         # ---------------------------------------------------------------------
         self.scan_btn = Button(
-            text="🔍 Skanuj błędy OBD i diagnozuj AI",
+            text="◎ Skanuj błędy OBD i diagnozuj AI",
             font_size="14sp",
             bold=True,
             size_hint_y=None,
@@ -1934,7 +2074,7 @@ class CarDoctorUI(BoxLayout):
         self.scan_btn.bind(on_press=self.on_scan_errors)
 
         self.voice_btn = Button(
-            text="🎙️ Asystent głosowy (Zapytaj AI)",
+            text="◉ Asystent głosowy (Zapytaj AI)",
             font_size="14sp",
             bold=True,
             size_hint_y=None,
@@ -1946,7 +2086,7 @@ class CarDoctorUI(BoxLayout):
 
         logging_row = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=44)
         self.btn_toggle_logging = Button(
-            text="⏺️ Rejestruj trasę: WYŁ",
+            text="● Rejestruj trasę: WYŁ",
             font_size="13sp",
             bold=True,
             size_hint_x=0.55,
@@ -1957,7 +2097,7 @@ class CarDoctorUI(BoxLayout):
         logging_row.add_widget(self.btn_toggle_logging)
 
         self.btn_export_csv = Button(
-            text="💾 Eksportuj CSV",
+            text="◆ Eksportuj CSV",
             font_size="13sp",
             bold=True,
             size_hint_x=0.45,
@@ -1969,13 +2109,13 @@ class CarDoctorUI(BoxLayout):
 
         agent_mode_row = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=44)
         mode_titles = {
-            "live": "🔴 Agent: Na żywo",
-            "post_trip_eco": "🔋 Agent: EKO (Bateria)",
-            "ask_user": "❓ Agent: Pytaj",
+            "live": "● Agent: Na żywo",
+            "post_trip_eco": "⚡ Agent: EKO (Bateria)",
+            "ask_user": "? Agent: Pytaj",
         }
         current_m = self.controller.get_agent_mode()
         self.btn_agent_mode = Button(
-            text=mode_titles.get(current_m, "🤖 Agent: Tryb"),
+            text=mode_titles.get(current_m, "◆ Agent: Tryb"),
             font_size="12sp",
             bold=True,
             size_hint_x=0.55,
@@ -1986,7 +2126,7 @@ class CarDoctorUI(BoxLayout):
         agent_mode_row.add_widget(self.btn_agent_mode)
 
         self.btn_post_trip_report = Button(
-            text="📊 Raport z trasy",
+            text="▲ Raport z trasy",
             font_size="12sp",
             bold=True,
             size_hint_x=0.45,
@@ -1997,7 +2137,7 @@ class CarDoctorUI(BoxLayout):
         agent_mode_row.add_widget(self.btn_post_trip_report)
 
         self.clear_btn = Button(
-            text="🗑️ Skasuj kody błędów DTC",
+            text="✕ Skasuj kody błędów DTC",
             font_size="14sp",
             bold=True,
             size_hint_y=None,
@@ -2031,7 +2171,7 @@ class CarDoctorUI(BoxLayout):
         sensors_hdr = BoxLayout(size_hint_y=None, height=26, spacing=6)
         sensors_hdr.add_widget(
             Label(
-                text="📊 WSZYSTKIE CZUJNIKI (LIVE DATA)",
+                text="▲ WSZYSTKIE CZUJNIKI (LIVE DATA)",
                 font_size="13sp",
                 bold=True,
                 color=COLOR_TEXT_MUTED,
@@ -2040,7 +2180,7 @@ class CarDoctorUI(BoxLayout):
             )
         )
         self.btn_refresh_all_sensors = Button(
-            text="🔄 Odśwież listę",
+            text="↻ Odśwież listę",
             font_size="11sp",
             bold=True,
             size_hint_x=0.4,
@@ -2053,7 +2193,7 @@ class CarDoctorUI(BoxLayout):
 
         search_box = BoxLayout(size_hint_y=None, height=36, spacing=6)
         self.sensor_search_input = TextInput(
-            hint_text="🔍 Filtruj sensory (np. rpm, ciecz, boost, olej, PID)...",
+            hint_text="◎ Filtruj sensory (np. rpm, ciecz, boost, olej, PID)...",
             multiline=False,
             font_size="12sp",
             background_color=(0.10, 0.14, 0.20, 1.0),
@@ -2083,6 +2223,75 @@ class CarDoctorUI(BoxLayout):
         self.section_diagnostics.add_widget(self.report_card)
         self.section_diagnostics.add_widget(self.voice_card)
 
+        self.dtc_lookup_card = StyledCard(
+            orientation="vertical",
+            size_hint_y=None,
+            padding=[16, 14, 16, 14],
+            spacing=8,
+        )
+        if hasattr(self.dtc_lookup_card, "setter"):
+            self.dtc_lookup_card.bind(minimum_height=self.dtc_lookup_card.setter("height"))
+
+        self.dtc_lookup_card.add_widget(
+            Label(
+                text=icon_text(ICON_BUILD, "BAZA KODÓW DTC (P0xxx) — SZCZEGÓŁY I RADY"),
+                markup=True,
+                font_size="13sp",
+                bold=True,
+                size_hint_y=None,
+                height=22,
+                color=COLOR_PRIMARY,
+            )
+        )
+        lookup_row = BoxLayout(orientation="horizontal", spacing=6, size_hint_y=None, height=36)
+        self.dtc_lookup_input = TextInput(
+            hint_text="Wpisz kod (np. P0128, P0300, P0562)...",
+            multiline=False,
+            font_size="12sp",
+            size_hint_x=0.50,
+            background_color=(0.10, 0.14, 0.20, 1.0),
+            foreground_color=(1.0, 1.0, 1.0, 1.0),
+        )
+        self.btn_dtc_lookup = Button(
+            text="◎ Sprawdź",
+            font_size="12sp",
+            bold=True,
+            size_hint_x=0.25,
+            background_normal="",
+            background_color=COLOR_PRIMARY,
+        )
+        self.btn_dtc_lookup.bind(on_press=lambda _b: self.on_dtc_lookup(allow_web=False))
+        self.btn_dtc_web_lookup = Button(
+            text="↻ WWW",
+            font_size="12sp",
+            bold=True,
+            size_hint_x=0.25,
+            background_normal="",
+            background_color=(0.18, 0.24, 0.34, 1.0),
+        )
+        self.btn_dtc_web_lookup.bind(on_press=lambda _b: self.on_dtc_lookup(allow_web=True))
+        lookup_row.add_widget(self.dtc_lookup_input)
+        lookup_row.add_widget(self.btn_dtc_lookup)
+        lookup_row.add_widget(self.btn_dtc_web_lookup)
+        self.dtc_lookup_card.add_widget(lookup_row)
+
+        self.dtc_lookup_result_label = Label(
+            text="Wpisz dowolny kod OBD-II (np. P0128, P0335, P0524), aby zobaczyć opis, przyczyny i rady.",
+            font_size="11sp",
+            size_hint_y=None,
+            height=48,
+            halign="left",
+            valign="top",
+            color=(0.88, 0.90, 0.94, 1.0),
+        )
+        if KIVY_AVAILABLE and hasattr(self.dtc_lookup_result_label, "bind"):
+            self.dtc_lookup_result_label.bind(
+                width=lambda inst, w: setattr(inst, "text_size", (w, None)),
+                texture_size=lambda inst, ts: setattr(inst, "height", max(40, ts[1] + 8)),
+            )
+        self.dtc_lookup_card.add_widget(self.dtc_lookup_result_label)
+        self.section_diagnostics.add_widget(self.dtc_lookup_card)
+
         diag_actions_card = StyledCard(
             orientation="vertical",
             size_hint_y=None,
@@ -2106,7 +2315,7 @@ class CarDoctorUI(BoxLayout):
         logging_card = StyledCard(
             orientation="vertical",
             size_hint_y=None,
-            height=110,
+            height=120,
             padding=[14, 12, 14, 12],
             spacing=8,
         )
@@ -2131,7 +2340,7 @@ class CarDoctorUI(BoxLayout):
 
         # Przycisk włącz/wyłącz mikrofon
         self.mic_btn = Button(
-            text="🎤 Mikrofon: ON",
+            text="◉ Mikrofon: ON",
             size_hint_y=None,
             height=40,
             font_size=12,
@@ -2143,12 +2352,16 @@ class CarDoctorUI(BoxLayout):
 
     def _create_speech_model_cards(self) -> None:
         """Tworzy karty dla modeli STT i TTS."""
-        stt_col = GridLayout(cols=1, spacing=5)
+        stt_col = GridLayout(cols=1, spacing=5, size_hint_y=None)
+        if hasattr(stt_col, "setter"):
+            stt_col.bind(minimum_height=stt_col.setter("height"))
         for model in self.controller.available_stt_models:
             card = self._create_speech_card(model, "STT")
             stt_col.add_widget(card)
 
-        tts_col = GridLayout(cols=1, spacing=5)
+        tts_col = GridLayout(cols=1, spacing=5, size_hint_y=None)
+        if hasattr(tts_col, "setter"):
+            tts_col.bind(minimum_height=tts_col.setter("height"))
         for model in self.controller.available_tts_models:
             card = self._create_speech_card(model, "TTS")
             tts_col.add_widget(card)
@@ -2168,9 +2381,9 @@ class CarDoctorUI(BoxLayout):
             bold=True,
         )
         is_inst = self.controller.is_model_installed(model.model_id)
-        status_tag = "✅ Zainstalowany" if is_inst else "⬇️ Do pobrania"
+        status_tag = "✓ Zainstalowany" if is_inst else "▼ Do pobrania"
         spec_label = Label(
-            text=f"📦 {model.size_mb} MB | 💾 {model.ram_required_mb} MB | {status_tag}",
+            text=f"■ {model.size_mb} MB | ◆ {model.ram_required_mb} MB | {status_tag}",
             size_hint_y=None,
             height=16,
             font_size=10,
@@ -2188,7 +2401,7 @@ class CarDoctorUI(BoxLayout):
 
         if model.model_id in HUGGINGFACE_MODEL_REGISTRY:
             dl_btn = Button(
-                text="🗑️ Usuń" if is_inst else f"⬇️ Pobierz ({model.size_mb} MB)",
+                text="✕ Usuń" if is_inst else f"▼ Pobierz ({model.size_mb} MB)",
                 size_hint_y=None,
                 height=24,
                 font_size=9,
@@ -2219,26 +2432,26 @@ class CarDoctorUI(BoxLayout):
         model_id = model.model_id if hasattr(model, "model_id") else str(model)
         if self.controller.is_model_installed(model_id):
             self.controller.delete_installed_model(model_id)
-            btn.text = f"⬇️ Pobierz ({model.size_mb} MB)"
+            btn.text = f"▼ Pobierz ({model.size_mb} MB)"
             btn.background_color = (0.15, 0.35, 0.25, 1.0)
-            self.speech_status_label.text = f"🗑️ Usunięto model mowy: {model.name}"
+            self.speech_status_label.text = f"✕ Usunięto model mowy: {model.name}"
         else:
-            btn.text = "⏳ Pobieranie..."
+            btn.text = "↻ Pobieranie..."
             btn.disabled = True
 
             def _progress(bytes_dl: int, total: int, pct: float, speed: float) -> None:
-                btn.text = f"⏳ {pct:.1f}% ({speed:.0f} KB/s)"
+                btn.text = f"↻ {pct:.1f}% ({speed:.0f} KB/s)"
 
             def _complete(success: bool, err: Optional[str], path: Optional[Path]) -> None:
                 btn.disabled = False
                 if success:
-                    btn.text = "🗑️ Usuń"
+                    btn.text = "✕ Usuń"
                     btn.background_color = COLOR_DANGER
-                    self.speech_status_label.text = f"✅ Zainstalowano model: {model.name}"
+                    self.speech_status_label.text = f"✓ Zainstalowano model: {model.name}"
                 else:
-                    btn.text = "⚠️ Błąd pobierania"
+                    btn.text = "⚠ Błąd pobierania"
                     btn.background_color = COLOR_DANGER
-                    self.speech_status_label.text = f"⚠️ Błąd: {err}"
+                    self.speech_status_label.text = f"⚠ Błąd: {err}"
 
             self.controller.download_model_async(
                 model_id=model_id,
@@ -2251,10 +2464,10 @@ class CarDoctorUI(BoxLayout):
         model, model_type = _btn.user_data
         if model_type == "STT":
             self.controller.on_stt_model_select(model)
-            self.speech_status_label.text = f"🎙️ STT: {model.name} | 🗣️ TTS: {self.controller.current_tts_model_spec.name if self.controller.current_tts_model_spec else 'Nie wybrano'} | Mikrofon: {'ON' if self.controller.mic_enabled else 'OFF'}"
+            self.speech_status_label.text = f"◉ STT: {model.name} | ▶ TTS: {self.controller.current_tts_model_spec.name if self.controller.current_tts_model_spec else 'Nie wybrano'} | Mikrofon: {'ON' if self.controller.mic_enabled else 'OFF'}"
         else:
             self.controller.on_tts_model_select(model)
-            self.speech_status_label.text = f"🎙️ STT: {self.controller.current_stt_model_spec.name if self.controller.current_stt_model_spec else 'Nie wybrano'} | 🗣️ TTS: {model.name} | Mikrofon: {'ON' if self.controller.mic_enabled else 'OFF'}"
+            self.speech_status_label.text = f"◉ STT: {self.controller.current_stt_model_spec.name if self.controller.current_stt_model_spec else 'Nie wybrano'} | ▶ TTS: {model.name} | Mikrofon: {'ON' if self.controller.mic_enabled else 'OFF'}"
 
     def _create_model_cards(self) -> None:
         """Tworzy karty dla każdego dostępnego modelu LLM."""
@@ -2274,12 +2487,12 @@ class CarDoctorUI(BoxLayout):
             # Specyfikacja (rozmiar, RAM)
             is_inst = self.controller.is_model_installed(model.model_id)
             status_tag = (
-                "✅ Zainstalowany"
+                "✓ Zainstalowany"
                 if is_inst
-                else ("🖥️ LM Studio" if model.model_id == "qwen3.5-9b-mtp" else "⬇️ Do pobrania")
+                else ("■ LM Studio" if model.model_id == "qwen3.5-9b-mtp" else "▼ Do pobrania")
             )
             spec_label = Label(
-                text=f"📦 {model.size_mb} MB | 💾 {model.ram_required_mb} MB RAM | {status_tag}",
+                text=f"■ {model.size_mb} MB | ◆ {model.ram_required_mb} MB RAM | {status_tag}",
                 size_hint_y=None,
                 height=18,
                 font_size=11,
@@ -2300,7 +2513,7 @@ class CarDoctorUI(BoxLayout):
 
             if model.model_id in HUGGINGFACE_MODEL_REGISTRY:
                 dl_btn = Button(
-                    text="🗑️ Usuń" if is_inst else f"⬇️ Pobierz ({model.size_mb} MB)",
+                    text="✕ Usuń" if is_inst else f"▼ Pobierz ({model.size_mb} MB)",
                     size_hint_y=None,
                     height=26,
                     font_size=10,
@@ -2332,28 +2545,28 @@ class CarDoctorUI(BoxLayout):
         model_id = model.model_id if hasattr(model, "model_id") else str(model)
         if self.controller.is_model_installed(model_id):
             self.controller.delete_installed_model(model_id)
-            btn.text = f"⬇️ Pobierz ({model.size_mb} MB)"
+            btn.text = f"▼ Pobierz ({model.size_mb} MB)"
             btn.background_color = (0.15, 0.35, 0.25, 1.0)
-            self.model_status_label.text = f"🗑️ Usunięto model: {model.name}"
+            self.model_status_label.text = f"✕ Usunięto model: {model.name}"
             self.model_status_label.color = COLOR_TEXT_MUTED
         else:
-            btn.text = "⏳ Pobieranie..."
+            btn.text = "↻ Pobieranie..."
             btn.disabled = True
 
             def _progress(bytes_dl: int, total: int, pct: float, speed: float) -> None:
-                btn.text = f"⏳ {pct:.1f}% ({speed:.0f} KB/s)"
+                btn.text = f"↻ {pct:.1f}% ({speed:.0f} KB/s)"
 
             def _complete(success: bool, err: Optional[str], path: Optional[Path]) -> None:
                 btn.disabled = False
                 if success:
-                    btn.text = "🗑️ Usuń"
+                    btn.text = "✕ Usuń"
                     btn.background_color = COLOR_DANGER
-                    self.model_status_label.text = f"✅ Zainstalowano model: {model.name}"
+                    self.model_status_label.text = f"✓ Zainstalowano model: {model.name}"
                     self.model_status_label.color = COLOR_SUCCESS
                 else:
-                    btn.text = "⚠️ Błąd pobierania"
+                    btn.text = "⚠ Błąd pobierania"
                     btn.background_color = COLOR_DANGER
-                    self.model_status_label.text = f"⚠️ Błąd: {err}"
+                    self.model_status_label.text = f"⚠ Błąd: {err}"
                     self.model_status_label.color = COLOR_DANGER
 
             self.controller.download_model_async(
@@ -2366,11 +2579,11 @@ class CarDoctorUI(BoxLayout):
         """Zwraca tekst rekomendacji dla modelu."""
         rec = model.recommended_for
         if rec == "mobile_ultra_light":
-            return "🚀 Dla starszych telefonów"
+            return "▲ Dla starszych telefonów"
         elif rec == "mobile_standard":
-            return "⭐ Zalecany domyślny"
+            return "★ Zalecany domyślny"
         elif rec == "mobile_high_end":
-            return "🏆 Najlepszy polski"
+            return "★ Najlepszy polski"
         return rec
 
     def _on_model_card_press(self, _btn: Button) -> None:
@@ -2378,16 +2591,16 @@ class CarDoctorUI(BoxLayout):
         model = _btn.user_data
         if model:
             self.controller.on_model_select(model)
-            self.model_status_label.text = f"🤖 Model AI: {model.name}"
+            self.model_status_label.text = f"◆ Model AI: {model.name}"
             self.model_status_label.color = COLOR_SUCCESS
         else:
-            self.model_status_label.text = "🤖 Model AI: Nie wybrano"
+            self.model_status_label.text = "◆ Model AI: Nie wybrano"
             self.model_status_label.color = COLOR_TEXT_MUTED
 
     def on_toggle_mic(self, _btn: Button) -> None:
         """Obsługa przycisku włącz/wyłącz mikrofon."""
         self.controller.toggle_mic_enabled(not self.controller.mic_enabled)
-        new_text = "🎤 Mikrofon: ON" if self.controller.mic_enabled else "🎤 Mikrofon: OFF"
+        new_text = "◉ Mikrofon: ON" if self.controller.mic_enabled else "◉ Mikrofon: OFF"
         new_color = COLOR_SUCCESS if self.controller.mic_enabled else COLOR_DANGER
         self.mic_btn.text = new_text
         self.mic_btn.color = new_color
@@ -2585,18 +2798,22 @@ class CarDoctorUI(BoxLayout):
 
         # Aktualizacja paska szybkiego podglądu (Top Quick Status Bar)
         if hasattr(self, "bar_voltage"):
-            self.bar_voltage.text = f"🔋 {voltage:.1f} V"
-            self.bar_speed.text = f"🏎️ {int(speed)} km/h"
+            self.bar_voltage.text = icon_text(ICON_BATTERY, f"{voltage:.1f} V")
+            self.bar_speed.text = icon_text(ICON_SPEED, f"{int(speed)} km/h")
             is_conn = self.controller.obd.is_connected()
-            self.bar_obd_status.text = "🟢 OBD: Połączono" if is_conn else "🔌 OBD: Rozłączony"
+            self.bar_obd_status.text = (
+                icon_text(ICON_BLUETOOTH, "OBD: Połączono") if is_conn else icon_text(ICON_BLUETOOTH, "OBD: Rozłączony")
+            )
             self.bar_obd_status.color = COLOR_SUCCESS if is_conn else COLOR_TEXT_MUTED
             prof_name = (
                 getattr(self.controller.vehicle_profile, "engine_name", "Standard")
                 if self.controller.vehicle_profile
                 else "Standard"
             )
-            self.bar_vehicle_profile.text = f"🚗 {prof_name[:16]}"
-            self.bar_mic.text = "🎙️ Mic: ON" if self.controller.mic_enabled else "🎙️ Mic: OFF"
+            self.bar_vehicle_profile.text = icon_text(ICON_CAR, prof_name[:16])
+            self.bar_mic.text = (
+                icon_text(ICON_MIC, "Mic: ON") if self.controller.mic_enabled else icon_text(ICON_MIC_OFF, "Mic: OFF")
+            )
             self.bar_mic.color = COLOR_SUCCESS if self.controller.mic_enabled else COLOR_DANGER
 
         hist = self.controller.get_telemetry_history(self.chart.current_metric)
@@ -2701,10 +2918,10 @@ class CarDoctorUI(BoxLayout):
         """Obsługa przycisku wybrania modelu."""
         if self.controller.current_model_spec:
             self.controller.on_model_select(self.controller.current_model_spec)
-            self.model_status_label.text = f"🤖 Model AI: {self.controller.current_model_spec.name}"
+            self.model_status_label.text = f"◆ Model AI: {self.controller.current_model_spec.name}"
             self.model_status_label.color = COLOR_SUCCESS
         else:
-            self.model_status_label.text = "🤖 Model AI: Nie wybrano"
+            self.model_status_label.text = "◆ Model AI: Nie wybrano"
             self.model_status_label.color = COLOR_TEXT_MUTED
 
     def on_refresh_telemetry(self, _btn=None) -> None:
@@ -2716,7 +2933,7 @@ class CarDoctorUI(BoxLayout):
         codes, report = self.controller.scan_dtc_and_diagnose()
         self.update_telemetry_ui()
 
-        self.clear_btn.text = "🗑️ Skasuj kody błędów DTC"
+        self.clear_btn.text = "✕ Skasuj kody błędów DTC"
         self.clear_btn.background_color = (0.18, 0.22, 0.30, 1.0)
 
         if not codes:
@@ -2750,23 +2967,28 @@ class CarDoctorUI(BoxLayout):
             res = self.controller.request_clear_dtc()
             self.status_label.text = res["message"]
             if res.get("pending"):
-                self.clear_btn.text = "⚠️ POTWIERDŹ KASOWANIE NA POSTOJU"
+                self.clear_btn.text = "⚠ POTWIERDŹ KASOWANIE NA POSTOJU"
                 self.clear_btn.background_color = COLOR_DANGER
         else:
             res = self.controller.confirm_clear_dtc()
-            self.clear_btn.text = "🗑️ Skasuj kody błędów DTC"
+            self.clear_btn.text = "✕ Skasuj kody błędów DTC"
             self.clear_btn.background_color = (0.18, 0.22, 0.30, 1.0)
             if res.get("success"):
                 self.on_scan_errors()
             self.status_label.text = res["message"]
 
-    def on_quick_voice_command(self, prompt: str) -> None:
-        """Wykonuje szybkie predefiniowane zapytanie głosowe."""
-        query, answer, _ = self.controller.handle_quick_voice_command(prompt)
-        self.voice_status_label.text = f'Komenda: "{query}"'
+    def _present_voice_response(self, prefix: str, query: str, answer: str, audio_bytes: bytes) -> None:
+        """Aktualizuje etykiety odpowiedzi asystenta i odtwarza syntezowaną mowę."""
+        self.voice_status_label.text = f'{prefix}: "{query}"'
         self.voice_response_label.text = answer
         self.status_label.text = f"Głos: {query}"
         self.report_summary_label.text = f"Odpowiedź asystenta głosowego:\n{answer}\n\n{DISCLAIMER_TEXT}"
+        play_wav_bytes_async(audio_bytes)
+
+    def on_quick_voice_command(self, prompt: str) -> None:
+        """Wykonuje szybkie predefiniowane zapytanie głosowe."""
+        query, answer, audio_bytes = self.controller.handle_quick_voice_command(prompt)
+        self._present_voice_response("Komenda", query, answer, audio_bytes)
 
     def on_voice_record_button(self, _btn=None) -> None:
         """Nagrywa mowę z mikrofonu i przetwarza przez STT -> Analiza -> TTS."""
@@ -2776,31 +2998,22 @@ class CarDoctorUI(BoxLayout):
             self.status_label.text = "Głos: Brak fizycznego mikrofonu"
             return
 
-        self.voice_status_label.text = "🔴 Nagrywanie dźwięku (3s)..."
-        query, answer, _ = self.controller.record_and_handle_voice()
-        self.voice_status_label.text = f'Rozpoznano mowę: "{query}"'
-        self.voice_response_label.text = answer
-        self.status_label.text = f"Głos: {query}"
-        self.report_summary_label.text = f"Odpowiedź asystenta głosowego:\n{answer}\n\n{DISCLAIMER_TEXT}"
+        self.voice_status_label.text = "● Nagrywanie dźwięku (3s)..."
+        query, answer, audio_bytes = self.controller.record_and_handle_voice()
+        self._present_voice_response("Rozpoznano mowę", query, answer, audio_bytes)
 
     def on_send_custom_voice_query(self, _btn=None) -> None:
         """Wysyła zapytanie wpisane ręcznie w polu tekstowym asystenta."""
         txt = self.voice_custom_input.text.strip()
         if not txt:
             txt = "Co z autem?"
-        query, answer, _ = self.controller.handle_voice_input(text_query=txt)
+        query, answer, audio_bytes = self.controller.handle_voice_input(text_query=txt)
         self.voice_custom_input.text = ""
-        self.voice_status_label.text = f'Zapytanie: "{query}"'
-        self.voice_response_label.text = answer
-        self.status_label.text = f"Głos: {query}"
-        self.report_summary_label.text = f"Odpowiedź asystenta głosowego:\n{answer}\n\n{DISCLAIMER_TEXT}"
+        self._present_voice_response("Zapytanie", query, answer, audio_bytes)
 
     def on_voice_assistant(self, _btn=None) -> None:
-        query, answer, _ = self.controller.handle_voice_input(text_query="Co z autem?")
-        self.voice_status_label.text = f'Komenda: "{query}"'
-        self.voice_response_label.text = answer
-        self.status_label.text = f"Głos: {query}"
-        self.report_summary_label.text = f"Odpowiedź asystenta głosowego:\n{answer}\n\n{DISCLAIMER_TEXT}"
+        query, answer, audio_bytes = self.controller.handle_voice_input(text_query="Co z autem?")
+        self._present_voice_response("Komenda", query, answer, audio_bytes)
 
     def on_toggle_agent_mode(self, _btn=None) -> None:
         """Przełącza tryb pracy asystenta AI między LIVE, POST_TRIP_ECO i ASK_USER."""
@@ -2811,11 +3024,11 @@ class CarDoctorUI(BoxLayout):
         self.controller.set_agent_mode(nxt, remember=True)
 
         mode_titles = {
-            "live": "🔴 Agent: Na żywo",
-            "post_trip_eco": "🔋 Agent: EKO (Bateria)",
-            "ask_user": "❓ Agent: Pytaj",
+            "live": "● Agent: Na żywo",
+            "post_trip_eco": "⚡ Agent: EKO (Bateria)",
+            "ask_user": "? Agent: Pytaj",
         }
-        self.btn_agent_mode.text = mode_titles.get(nxt, "🤖 Agent: Tryb")
+        self.btn_agent_mode.text = mode_titles.get(nxt, "◆ Agent: Tryb")
         if nxt == "post_trip_eco":
             self.btn_agent_mode.background_color = COLOR_SUCCESS
         elif nxt == "live":
@@ -2835,12 +3048,12 @@ class CarDoctorUI(BoxLayout):
         if not self.controller.is_logging:
             sess_id = self.controller.start_telemetry_logging()
             self.controller.start_telemetry_harvesting(session_id=sess_id)
-            self.btn_toggle_logging.text = "🔴 Rejestrowanie WŁ"
+            self.btn_toggle_logging.text = "● Rejestrowanie WŁ"
             self.btn_toggle_logging.background_color = COLOR_DANGER
             self.status_label.text = f"Rozpoczęto rejestrację trasy ({sess_id})"
         else:
             self.controller.stop_telemetry_logging()
-            self.btn_toggle_logging.text = "⏺️ Rejestruj trasę: WYŁ"
+            self.btn_toggle_logging.text = "● Rejestruj trasę: WYŁ"
             self.btn_toggle_logging.background_color = (0.18, 0.22, 0.30, 1.0)
             self.status_label.text = "Zatrzymano rejestrację telemetrii"
             # Jeśli byliśmy w trybie EKO, automatycznie podsumujmy trasę dla kierowcy
@@ -2853,6 +3066,14 @@ class CarDoctorUI(BoxLayout):
         """Eksportuje zarejestrowaną sesję telemetrii do pliku CSV."""
         res = self.controller.export_telemetry_csv()
         self.status_label.text = res["message"]
+
+    def on_dtc_lookup(self, _btn=None, allow_web: bool = False) -> None:
+        """Wyszukuje szczegóły i rady dla kodu DTC z inputu w zakładce Diagnoza."""
+        code = self.dtc_lookup_input.text.strip()
+        res = self.controller.lookup_dtc_details(code, allow_web=allow_web)
+        self.dtc_lookup_result_label.text = res["formatted_text"]
+        if res.get("code"):
+            self.status_label.text = f"Sprawdzono kod {res['code']}"
 
 
 class AIDoctorApp(App):

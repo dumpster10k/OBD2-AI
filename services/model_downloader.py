@@ -46,13 +46,13 @@ HUGGINGFACE_MODEL_REGISTRY: dict[str, ModelDownloadInfo] = {
     # Modele LLM (GGUF)
     "smollm2-360m": ModelDownloadInfo(
         model_id="smollm2-360m",
-        name="SmolLM2 360M Instruct (GGUF Q4_K_M)",
+        name="SmolLM2 360M Instruct (GGUF)",
         repo_id="HuggingFaceTB/SmolLM2-360M-Instruct-GGUF",
         filename="smollm2-360m-instruct-q4_k_m.gguf",
-        url="https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct-GGUF/resolve/main/smollm2-360m-instruct-q4_k_m.gguf",
-        expected_size_bytes=241_237_920,
+        url="https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct-GGUF/resolve/main/smollm2-360m-instruct-q8_0.gguf",
+        expected_size_bytes=386_404_992,
         format="gguf",
-        description="Ultra-lekki model dla słabszych telefonów z minimalnym zużyciem RAM (~230 MB).",
+        description="Ultra-lekki model dla słabszych telefonów z minimalnym zużyciem RAM (~368 MB).",
     ),
     "qwen2.5-0.5b": ModelDownloadInfo(
         model_id="qwen2.5-0.5b",
@@ -80,20 +80,20 @@ HUGGINGFACE_MODEL_REGISTRY: dict[str, ModelDownloadInfo] = {
         name="OpenAI Whisper Tiny (ONNX Quantized)",
         repo_id="onnx-community/whisper-tiny",
         filename="whisper-tiny-quantized.onnx",
-        url="https://huggingface.co/onnx-community/whisper-tiny/resolve/main/onnx/model_quantized.onnx",
-        expected_size_bytes=78_643_200,
+        url="https://huggingface.co/onnx-community/whisper-tiny/resolve/main/onnx/encoder_model_int8.onnx",
+        expected_size_bytes=10_124_977,
         format="onnx",
-        description="Ultra-mały model STT działający błyskawicznie na procesorze urządzenia (~75 MB).",
+        description="Ultra-mały model STT działający błyskawicznie na procesorze urządzenia (~10 MB).",
     ),
     "whisper-base": ModelDownloadInfo(
         model_id="whisper-base",
         name="OpenAI Whisper Base (ONNX Quantized)",
         repo_id="onnx-community/whisper-base",
         filename="whisper-base-quantized.onnx",
-        url="https://huggingface.co/onnx-community/whisper-base/resolve/main/onnx/model_quantized.onnx",
-        expected_size_bytes=145_752_064,
+        url="https://huggingface.co/onnx-community/whisper-base/resolve/main/onnx/encoder_model_int8.onnx",
+        expected_size_bytes=23_201_297,
         format="onnx",
-        description="Lekki model mowy z wyższą dokładnością języka polskiego (~140 MB).",
+        description="Lekki model mowy z wyższą dokładnością języka polskiego (~22 MB).",
     ),
     "vosk-small-pl": ModelDownloadInfo(
         model_id="vosk-small-pl",
@@ -365,6 +365,20 @@ class ModelDownloader:
             if target_path.exists():
                 target_path.unlink()
             part_path.rename(target_path)
+
+            # Dla modeli Piper TTS pobieramy opcjonalny plik konfiguracyjny .onnx.json
+            if model_id.startswith("piper-") and info.url.endswith(".onnx"):
+                json_target = Path(f"{target_path}.json")
+                if not json_target.exists():
+                    try:
+                        json_req = urllib.request.Request(
+                            f"{info.url}.json",
+                            headers={"User-Agent": "OBD2-AI-ModelDownloader/1.0"},
+                        )
+                        with urllib.request.urlopen(json_req, timeout=timeout) as jr:
+                            json_target.write_bytes(jr.read())
+                    except Exception as json_err:
+                        logger.debug("Pominięto pobieranie konfiguracji %s: %s", json_target.name, json_err)
 
             final_size = target_path.stat().st_size
             with self._lock:

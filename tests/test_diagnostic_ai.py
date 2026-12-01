@@ -197,3 +197,11 @@ def test_dtc_correlation_misfire_and_lean():
     report = engine.analyze({"dtc_codes": ["P0300", "P0171"]})
     assert "Korelacja usterek" in report.summary
     assert "wywołane skrajnie ubogą mieszanką" in report.summary
+
+
+def test_confirmed_multi_cylinder_misfire_is_critical():
+    engine = RuleBasedDiagnosticAI()
+    report = engine.analyze({"dtc_codes": ["P0300", "P0301"], "rpm": 1400, "coolant_temp": 90})
+    assert report.overall_urgency == "critical"
+    assert report.safe_to_drive is False
+    assert any("wypadanie zapłonów" in w.lower() for w in report.safety_warnings)

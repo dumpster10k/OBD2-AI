@@ -3,7 +3,10 @@ from __future__ import annotations
 from core.obd_client import OBDClient
 from services.diagnostic_ai import DiagnosisReport
 from services.llm_engine import LLMModelSpec
+from services.model_downloader import ModelDownloader
 from services.speech_service import SpeechModelSpec
+from services.telemetry_logger import TelemetryLogger
+from services.user_preferences import UserPreferencesManager
 from ui.main import (
     COLOR_DANGER,
     COLOR_SUCCESS,
@@ -583,7 +586,7 @@ def test_car_doctor_ui_telemetry_logging_controls():
     # Start nagrywania
     ui.on_toggle_logging()
     assert controller.is_logging is True
-    assert "🔴 Rejestrowanie WŁ" in ui.btn_toggle_logging.text
+    assert "● Rejestrowanie WŁ" in ui.btn_toggle_logging.text
     assert "Rozpoczęto rejestrację" in ui.status_label.text
 
     # Pobranie próbki w trakcie nagrywania
@@ -621,9 +624,11 @@ def test_dashboard_controller_model_configuration():
     assert "Dostępny (Mock)" in controller.model_backend_status or "LM Studio" in controller.model_backend_status
 
 
-def test_dashboard_controller_on_model_select():
+def test_dashboard_controller_on_model_select(tmp_path):
     """Testuje metodę on_model_select w DashboardController."""
-    controller = DashboardController()
+    controller = DashboardController(
+        model_downloader=ModelDownloader(target_dir=tmp_path / "models"),
+    )
 
     # Wybór modelu
     selected_model = controller.available_models[1]
@@ -802,10 +807,14 @@ def test_microphone_status_and_auto_freeze_frame_recording():
     assert "niedostępny" in ui.voice_status_label.text.lower() or "rozpoznano" in ui.voice_status_label.text.lower()
 
 
-def test_agent_mode_and_harvesting_controls():
+def test_agent_mode_and_harvesting_controls(tmp_path):
     fake_conn = FakeOBDConnection(dtc=[], speed=0)
     client = OBDClient(connection=fake_conn)
-    controller = DashboardController(obd_client=client)
+    controller = DashboardController(
+        obd_client=client,
+        telemetry_logger=TelemetryLogger(db_path=str(tmp_path / "ui_agent.db")),
+        preferences_manager=UserPreferencesManager(config_path=tmp_path / "prefs.json"),
+    )
     ui = CarDoctorUI(controller=controller)
 
     assert hasattr(ui, "btn_agent_mode")
@@ -1024,3 +1033,22 @@ def test_car_scanner_responsive_layout():
 
     ui._on_self_size(None, (400, 700))
     assert ui.is_landscape is False
+
+
+def test_dtc_lookup_card_and_controller():
+    from services.ai_engine import AIEngine
+    from services.llm_engine import LocalLLMEngine, MockLLMBackend
+
+    controller = DashboardController(ai_engine=AIEngine(llm_engine=LocalLLMEngine(backend=MockLLMBackend())))
+    ui = CarDoctorUI(controller=controller)
+
+    ui.dtc_lookup_input.text = "p0128"
+    ui.on_dtc_lookup()
+    assert "P0128" in ui.dtc_lookup_result_label.text
+    assert "Termostat" in ui.dtc_lookup_result_label.text
+    assert "Rady / kroki serwisowe" in ui.dtc_lookup_result_label.text
+
+    ui.dtc_lookup_input.text = "P0524"
+    ui.on_dtc_lookup()
+    assert "P0524" in ui.dtc_lookup_result_label.text
+    assert "oleju" in ui.dtc_lookup_result_label.text.lower()
