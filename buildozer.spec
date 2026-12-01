@@ -22,7 +22,8 @@ source.exclude_dirs = tests,scripts,docs,graphify-out,test_venv,models,.git,.git
 version = 0.1.0
 
 # (list) Application requirements
-requirements = python3,kivy,obd,pyserial,pint,sqlite3,openssl,certifi
+# Pin charset_normalizer==3.4.0 (pure-python py3-none-any) to avoid cp314 Android wheel mismatch in p4a
+requirements = python3,kivy,obd,pyserial,pint,sqlite3,openssl,certifi,charset_normalizer==3.4.0
 
 # (str) Supported orientation (one of landscape, sensorLandscape, portrait, all)
 orientation = portrait,landscape
@@ -43,7 +44,7 @@ android.minapi = 24
 android.accept_sdk_license = True
 
 # (list) The Android archs to build for
-android.archs = arm64-v8a,armeabi-v7a
+android.archs = arm64-v8a
 
 # (bool) enables Android auto backup feature (Android API >=23)
 android.allow_backup = True
