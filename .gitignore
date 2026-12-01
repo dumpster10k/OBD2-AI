@@ -228,3 +228,4 @@ __marimo__/
 # Agent runner and scripts
 .start_agent.sh
 src/
+SELL-PLAN.md
