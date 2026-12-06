@@ -1194,6 +1194,74 @@ class DashboardController:
         except Exception as e:
             return {"success": False, "message": f"Błąd eksportu: {e}"}
 
+    def generate_anomaly_report(self, session_id: Optional[str] = None) -> dict[str, Any]:
+        """Generuje raport anomalii dla sesji telemetrii z rankingiem wg poważności.
+
+        Args:
+            session_id: ID sesji (jeśli None, używa aktywnej lub ostatniej sesji)
+
+        Returns:
+            dict z kluczami: success, message, report (lub None przy błędzie), session_id
+        """
+        sess_id = session_id
+        if not sess_id:
+            sess_id = self.current_session_id
+            if not sess_id:
+                sessions = self.telemetry_logger.list_sessions()
+                if sessions:
+                    sess_id = sessions[0]["session_id"]
+
+        if not sess_id:
+            return {"success": False, "message": "Brak zarejestrowanych sesji do analizy.", "report": None}
+
+        try:
+            from services.anomaly_report import AnomalyReportGenerator
+
+            generator = AnomalyReportGenerator(telemetry_logger=self.telemetry_logger)
+            report = generator.generate(sess_id)
+
+            critical_count = report["summary"]["critical_count"]
+            warning_count = report["summary"]["warning_count"]
+            info_count = report["summary"]["info_count"]
+
+            return {
+                "success": True,
+                "message": f"Raport wygenerowany: {critical_count} krytycznych, {warning_count} ostrzeżeń, {info_count} informacji",
+                "report": report,
+                "session_id": sess_id,
+            }
+        except Exception as e:
+            return {"success": False, "message": f"Błąd generowania raportu: {e}", "report": None}
+
+    def export_anomaly_report_csv(
+        self, report_data: dict[str, Any], output_path: Optional[str] = None
+    ) -> dict[str, Any]:
+        """Eksportuje raport anomalii do pliku CSV.
+
+        Args:
+            report_data: Słownik z raportu anomalii (z generate_anomaly_report)
+            output_path: Ścieżka wyjściowa (jeśli None, generuje automatycznie)
+
+        Returns:
+            dict z kluczami: success, message, path
+        """
+        sess_id = report_data.get("session_id", "unknown")
+        out = output_path or f"data/anomaly_report_{sess_id}.csv"
+
+        try:
+            from services.anomaly_report import AnomalyReportGenerator
+
+            generator = AnomalyReportGenerator(telemetry_logger=self.telemetry_logger)
+            path = generator.export_to_csv(report_data, out)
+
+            return {
+                "success": True,
+                "message": f"Raport anomalii wyeksportowany do {path.name}",
+                "path": str(path),
+            }
+        except Exception as e:
+            return {"success": False, "message": f"Błąd eksportu raportu: {e}"}
+
     def handle_voice_input(
         self,
         audio_data: Optional[bytes] = None,
@@ -2182,12 +2250,24 @@ class CarDoctorUI(BoxLayout):
             text="◆ Eksportuj CSV",
             font_size="13sp",
             bold=True,
-            size_hint_x=0.45,
+            size_hint_x=0.33,
             background_normal="",
             background_color=(0.14, 0.28, 0.22, 1.0),
         )
         self.btn_export_csv.bind(on_press=self.on_export_csv)
         logging_row.add_widget(self.btn_export_csv)
+
+        # F3: Przycisk raportu anomalii z rankingiem
+        self.btn_anomaly_report = Button(
+            text="📊 Raport anomalii",
+            font_size="12sp",
+            bold=True,
+            size_hint_x=0.67,
+            background_normal="",
+            background_color=(0.35, 0.18, 0.45, 1.0),
+        )
+        self.btn_anomaly_report.bind(on_press=self.on_generate_anomaly_report)
+        logging_row.add_widget(self.btn_anomaly_report)
 
         agent_mode_row = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=44)
         mode_titles = {
@@ -3244,6 +3324,31 @@ class CarDoctorUI(BoxLayout):
         """Eksportuje zarejestrowaną sesję telemetrii do pliku CSV."""
         res = self.controller.export_telemetry_csv()
         self.status_label.text = res["message"]
+
+    def on_generate_anomaly_report(self, _btn=None) -> None:
+        """Generuje raport anomalii z rankingiem wg poważności i eksportuje do CSV (F3)."""
+        result = self.controller.generate_anomaly_report()
+
+        if not result["success"]:
+            self.status_label.text = result["message"]
+            return
+
+        report = result["report"]
+        summary = report["summary"]
+        critical_count = summary["critical_count"]
+        warning_count = summary["warning_count"]
+        info_count = summary["info_count"]
+
+        # Eksportuj raport do CSV
+        export_result = self.controller.export_anomaly_report_csv(report_data=report)
+
+        if export_result["success"]:
+            self.status_label.text = (
+                f"Raport anomalii: {critical_count} krytycznych, {warning_count} ostrzeżeń, {info_count} info. "
+                f"Wyeksportowano do {export_result['path'].split('/')[-1]}"
+            )
+        else:
+            self.status_label.text = f"Raport wygenerowany, ale błąd eksportu: {export_result['message']}"
 
     def on_dtc_lookup(self, _btn=None, allow_web: bool = False) -> None:
         """Wyszukuje szczegóły i rady dla kodu DTC z inputu w zakładce Diagnoza."""
