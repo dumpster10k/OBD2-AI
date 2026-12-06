@@ -159,6 +159,12 @@ ENV/
 env.bak/
 venv.bak/
 
+# Local databases and exported telemetry
+*.db
+*.sqlite3
+data/
+*.csv
+
 # Spyder project settings
 .spyderproject
 .spyproject
@@ -218,3 +224,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Agent runner and scripts
+.start_agent.sh
+src/
+SELL-PLAN.md
+graphify-out/
+
+# Android / Buildozer
+.buildozer/
+!buildozer.spec
+bin/
