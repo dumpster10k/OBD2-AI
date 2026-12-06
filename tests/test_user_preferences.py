@@ -38,3 +38,27 @@ def test_user_preferences_corrupted_file(tmp_path: Path) -> None:
 
     mgr = UserPreferencesManager(config_path=cfg)
     assert mgr.profile.agent_analysis_mode == AgentAnalysisMode.ASK_USER.value
+
+
+def test_battery_saver_set_and_effective_interval(tmp_path: Path) -> None:
+    """Battery saver: przełącznik zapisuje wybór i steruje efektywnym interwałem próbkowania."""
+    cfg = tmp_path / "prefs.json"
+    mgr = UserPreferencesManager(config_path=cfg)
+
+    # Domyślnie battery saver wyłączony - interwał bazowy
+    assert mgr.profile.battery_saver_enabled is False
+    assert mgr.effective_harvest_interval_sec() == mgr.profile.harvest_interval_sec
+
+    # Włączeniebattery saver -> efektywny interwał z profilu oszczędzania
+    mgr.set_battery_saver(True)
+    assert mgr.profile.battery_saver_enabled is True
+    assert mgr.effective_harvest_interval_sec() == mgr.profile.harvest_interval_battery_saver_sec
+
+    # Zapis i odczyt z pliku zachowuje stan
+    mgr2 = UserPreferencesManager(config_path=cfg)
+    assert mgr2.profile.battery_saver_enabled is True
+    assert mgr2.effective_harvest_interval_sec() == mgr2.profile.harvest_interval_battery_saver_sec
+
+    # Wyłączeniebattery saver -> powrót do interwału bazowego
+    mgr.set_battery_saver(False)
+    assert mgr.effective_harvest_interval_sec() == mgr.profile.harvest_interval_sec
