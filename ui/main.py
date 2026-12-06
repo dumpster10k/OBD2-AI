@@ -137,6 +137,7 @@ from services.actuator_testing import (
 )
 from services.agent_advisor import AgentAdvisor
 from services.ai_engine import AIEngine
+from services.auto_diagnosis import AutoDiagnosisManager
 from services.diagnostic_ai import DiagnosisReport
 from services.diagnostic_knowledge_base import (
     DiagnosticKnowledgeBase,
@@ -153,6 +154,7 @@ from services.model_downloader import (
     HUGGINGFACE_MODEL_REGISTRY,
     ModelDownloader,
 )
+from services.predictive_analyzer import PredictiveAnalyzer
 from services.sensor_manager import SensorManager
 from services.speech_service import (
     RECOMMENDED_SPEECH_MODELS,
@@ -685,6 +687,9 @@ class DashboardController:
         self.mic_enabled: bool = True
         self.load_available_speech_models()
 
+        # F5: SpeechService dla auto-diagnosis TTS (lazy initialization)
+        self._speech_service: Optional[Any] = None  # Będzie zainicjalizowany przy pierwszym użyciu
+
         # Moduł konfiguracji połączeń (Mobile BT / Laptop USB & BT)
         self.connection_config: dict[str, Any] = {
             "profile_key": "mobile_bt",
@@ -729,7 +734,33 @@ class DashboardController:
         )
         self.telemetry_harvester.register_callback(self._on_harvester_sample)
         self.latest_agent_alert: str = ""
+        self.predictive_analyzer: PredictiveAnalyzer = PredictiveAnalyzer()
+        self.ltft1_history: list[float] = []  # Historia LTFT1 do analizy trendu
+
+        # F5: Auto-diagnosis manager (automatyczne skanowanie DTC w ruchu)
+        # SpeechService będzie podłączony lazy przy pierwszym użyciu TTS
+        self.auto_diagnosis_manager: AutoDiagnosisManager = AutoDiagnosisManager(
+            obd_client=self.obd,
+            telemetry_logger=self.telemetry_logger,
+            speech_service=None,  # Lazy initialization - patrz _get_speech_service()
+        )
+
         self._init_lm_studio_if_available()
+
+    def _get_speech_service(self) -> Optional[Any]:
+        """Lazy initialization SpeechService dla TTS (F5)."""
+        if self._speech_service is None:
+            try:
+                from services.speech_service import SpeechService
+
+                # Sprawdź czy jest dostępny TTS model
+                if self.available_tts_models:
+                    self._speech_service = SpeechService()
+                    logger.info("SpeechService zainicjalizowany dla TTS")
+            except Exception as e:
+                logger.debug("SpeechService niedostępny: %s", e)
+
+        return self._speech_service
 
     def list_actuator_tests(self, category: Optional[str] = None) -> list[ActuatorTestDefinition]:
         """Zwraca listę dostępnych procedur testowania elementów wykonawczych."""
@@ -1113,6 +1144,24 @@ class DashboardController:
         """Obsługuje nową próbkę z wątku zbierającego telemetrię."""
         self.telemetry.update(sample)
         self.record_telemetry_point(sample)
+
+        # F4: Predykcyjne ostrzeżenia (DPF soot, LTFT1 drift)
+        predictive_alert = self.predictive_analyzer.check_and_format_alerts(sample, ltft1_history=self.ltft1_history)
+        if predictive_alert:
+            self.latest_agent_alert = predictive_alert
+            if self.preferences_mgr.profile.voice_alerts_during_drive:
+                self.voice_status_text = f"🔮 {predictive_alert}"
+
+            # Zapisz LTFT1 do historii (do analizy trendu)
+            ltft1_val = sample.get("LTFT1") or sample.get("fuel_trim_bank1")
+            if ltft1_val is not None:
+                try:
+                    self.ltft1_history.append(float(ltft1_val))
+                    if len(self.ltft1_history) > 50:  # Zachowaj ostatnie 50 próbek
+                        self.ltft1_history = self.ltft1_history[-50:]
+                except (TypeError, ValueError):
+                    pass
+
         import time
 
         alert = self.agent_advisor.process_sample(sample, time.time())
@@ -1121,10 +1170,41 @@ class DashboardController:
             # przełamanie progu krytycznego zawsze wymaga natychmiastowej reakcji.
             alert = self.agent_advisor.check_critical_thresholds(sample)
 
-        if alert:
+        if alert and not predictive_alert:  # Nie nadpisuj alertu predykcyjnego
             self.latest_agent_alert = alert
             if self.preferences_mgr.profile.voice_alerts_during_drive:
                 self.voice_status_text = f"⚠ {alert}"
+
+        # F5: Automatyczne skanowanie DTC w tle (jeśli włączone)
+        # Optymalizacja: sprawdzaj interwał (domyślnie 30s) aby nie obciążać OBD
+        import time
+
+        current_time = time.time()
+        scan_interval = self.preferences_mgr.profile.auto_dtc_scan_interval_sec
+
+        should_scan = False
+        if not hasattr(self, "_last_auto_dtc_scan_time"):
+            self._last_auto_dtc_scan_time = 0.0
+            should_scan = True
+        elif current_time - self._last_auto_dtc_scan_time >= scan_interval:
+            should_scan = True
+
+        if self.preferences_mgr.profile.auto_dtc_scan_enabled and should_scan:
+            self._last_auto_dtc_scan_time = current_time
+            scan_result = self.auto_diagnosis_manager.scan_and_detect_changes(session_id=self.current_session_id)
+
+            if scan_result.get("alert_message"):
+                # Wykryto zmianę DTC - wyświetl alert i spróbuj TTS
+                dtc_alert = f"🔍 {scan_result['alert_message']}"
+                self.latest_agent_alert = dtc_alert
+                if self.preferences_mgr.profile.voice_alerts_during_drive:
+                    self.voice_status_text = dtc_alert
+                    # TTS jeśli dostępny serwis mowy (lazy initialization)
+                    speech = self._get_speech_service()
+                    if speech and not hasattr(self.auto_diagnosis_manager, "speech"):
+                        # Podłącz SpeechService do managera przy pierwszym użyciu
+                        self.auto_diagnosis_manager.speech = speech
+                    self.auto_diagnosis_manager.speak_alert(scan_result["alert_message"])
 
     def apply_battery_saver_interval(self) -> None:
         """Aktualizuje interwał próbkowania harvestera wg aktualnego trybu oszczędzania baterii."""
@@ -1193,6 +1273,74 @@ class DashboardController:
             }
         except Exception as e:
             return {"success": False, "message": f"Błąd eksportu: {e}"}
+
+    def generate_anomaly_report(self, session_id: Optional[str] = None) -> dict[str, Any]:
+        """Generuje raport anomalii dla sesji telemetrii z rankingiem wg poważności.
+
+        Args:
+            session_id: ID sesji (jeśli None, używa aktywnej lub ostatniej sesji)
+
+        Returns:
+            dict z kluczami: success, message, report (lub None przy błędzie), session_id
+        """
+        sess_id = session_id
+        if not sess_id:
+            sess_id = self.current_session_id
+            if not sess_id:
+                sessions = self.telemetry_logger.list_sessions()
+                if sessions:
+                    sess_id = sessions[0]["session_id"]
+
+        if not sess_id:
+            return {"success": False, "message": "Brak zarejestrowanych sesji do analizy.", "report": None}
+
+        try:
+            from services.anomaly_report import AnomalyReportGenerator
+
+            generator = AnomalyReportGenerator(telemetry_logger=self.telemetry_logger)
+            report = generator.generate(sess_id)
+
+            critical_count = report["summary"]["critical_count"]
+            warning_count = report["summary"]["warning_count"]
+            info_count = report["summary"]["info_count"]
+
+            return {
+                "success": True,
+                "message": f"Raport wygenerowany: {critical_count} krytycznych, {warning_count} ostrzeżeń, {info_count} informacji",
+                "report": report,
+                "session_id": sess_id,
+            }
+        except Exception as e:
+            return {"success": False, "message": f"Błąd generowania raportu: {e}", "report": None}
+
+    def export_anomaly_report_csv(
+        self, report_data: dict[str, Any], output_path: Optional[str] = None
+    ) -> dict[str, Any]:
+        """Eksportuje raport anomalii do pliku CSV.
+
+        Args:
+            report_data: Słownik z raportu anomalii (z generate_anomaly_report)
+            output_path: Ścieżka wyjściowa (jeśli None, generuje automatycznie)
+
+        Returns:
+            dict z kluczami: success, message, path
+        """
+        sess_id = report_data.get("session_id", "unknown")
+        out = output_path or f"data/anomaly_report_{sess_id}.csv"
+
+        try:
+            from services.anomaly_report import AnomalyReportGenerator
+
+            generator = AnomalyReportGenerator(telemetry_logger=self.telemetry_logger)
+            path = generator.export_to_csv(report_data, out)
+
+            return {
+                "success": True,
+                "message": f"Raport anomalii wyeksportowany do {path.name}",
+                "path": str(path),
+            }
+        except Exception as e:
+            return {"success": False, "message": f"Błąd eksportu raportu: {e}"}
 
     def handle_voice_input(
         self,
@@ -2182,12 +2330,24 @@ class CarDoctorUI(BoxLayout):
             text="◆ Eksportuj CSV",
             font_size="13sp",
             bold=True,
-            size_hint_x=0.45,
+            size_hint_x=0.33,
             background_normal="",
             background_color=(0.14, 0.28, 0.22, 1.0),
         )
         self.btn_export_csv.bind(on_press=self.on_export_csv)
         logging_row.add_widget(self.btn_export_csv)
+
+        # F3: Przycisk raportu anomalii z rankingiem
+        self.btn_anomaly_report = Button(
+            text="📊 Raport anomalii",
+            font_size="12sp",
+            bold=True,
+            size_hint_x=0.67,
+            background_normal="",
+            background_color=(0.35, 0.18, 0.45, 1.0),
+        )
+        self.btn_anomaly_report.bind(on_press=self.on_generate_anomaly_report)
+        logging_row.add_widget(self.btn_anomaly_report)
 
         agent_mode_row = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=44)
         mode_titles = {
@@ -2218,24 +2378,59 @@ class CarDoctorUI(BoxLayout):
         self.btn_post_trip_report.bind(on_press=self.on_generate_post_trip_report)
         agent_mode_row.add_widget(self.btn_post_trip_report)
 
-        # Przełącznik oszczędzania baterii (F1): rozszerza interwał próbkowania telemetrii
-        battery_saver_row = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=44)
+        # Przełączniki F1/F4/F5: oszczędzanie baterii, predykcyjne ostrzeżenia, auto-scan DTC
+        toggles_row = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=44)
+
         self.btn_battery_saver = Button(
             text=(
-                "🔋 Oszczędzanie baterii: WŁ"
-                if self.controller.preferences_mgr.profile.battery_saver_enabled
-                else "🔋 Oszczędzanie baterii: WYŁ"
+                "🔋 Baterie: WŁ" if self.controller.preferences_mgr.profile.battery_saver_enabled else "🔋 Baterie: WYŁ"
             ),
-            font_size="12sp",
+            font_size="11sp",
             bold=True,
-            size_hint_x=1.0,
+            size_hint_x=0.33,
             background_normal="",
             background_color=COLOR_SUCCESS
             if self.controller.preferences_mgr.profile.battery_saver_enabled
             else (0.18, 0.22, 0.30, 1.0),
         )
         self.btn_battery_saver.bind(on_press=self.on_toggle_battery_saver)
-        battery_saver_row.add_widget(self.btn_battery_saver)
+        toggles_row.add_widget(self.btn_battery_saver)
+
+        self.btn_predictive_warnings = Button(
+            text=(
+                "🔮 Predykcyjne: WŁ"
+                if self.controller.preferences_mgr.profile.predictive_warnings_enabled
+                else "🔮 Predykcyjne: WYŁ"
+            ),
+            font_size="11sp",
+            bold=True,
+            size_hint_x=0.33,
+            background_normal="",
+            background_color=COLOR_SUCCESS
+            if self.controller.preferences_mgr.profile.predictive_warnings_enabled
+            else (0.18, 0.22, 0.30, 1.0),
+        )
+        self.btn_predictive_warnings.bind(on_press=self.on_toggle_predictive_warnings)
+        toggles_row.add_widget(self.btn_predictive_warnings)
+
+        self.btn_auto_dtc_scan = Button(
+            text=(
+                "🔍 Auto-skan: WŁ"
+                if self.controller.preferences_mgr.profile.auto_dtc_scan_enabled
+                else "🔍 Auto-skan: WYŁ"
+            ),
+            font_size="11sp",
+            bold=True,
+            size_hint_x=0.34,
+            background_normal="",
+            background_color=COLOR_SUCCESS
+            if self.controller.preferences_mgr.profile.auto_dtc_scan_enabled
+            else (0.18, 0.22, 0.30, 1.0),
+        )
+        self.btn_auto_dtc_scan.bind(on_press=self.on_toggle_auto_dtc_scan)
+        toggles_row.add_widget(self.btn_auto_dtc_scan)
+
+        # logging_card zostanie zdefiniowany później (linia ~2614), toggles_row tam dodany
 
         self.clear_btn = Button(
             text="✕ Skasuj kody błędów DTC",
@@ -2427,7 +2622,7 @@ class CarDoctorUI(BoxLayout):
         )
         logging_card.add_widget(logging_row)
         logging_card.add_widget(agent_mode_row)
-        logging_card.add_widget(battery_saver_row)
+        logging_card.add_widget(toggles_row)  # F1/F4/F5 toggles
         self.section_settings.add_widget(logging_card)
 
         # Dołączenie stałych elementów do content_box
@@ -3205,15 +3400,52 @@ class CarDoctorUI(BoxLayout):
         self.controller.apply_battery_saver_interval()
 
         if new_state:
-            self.btn_battery_saver.text = "🔋 Oszczędzanie baterii: WŁ"
+            self.btn_battery_saver.text = "🔋 Baterie: WŁ"
             self.btn_battery_saver.background_color = COLOR_SUCCESS
             self.status_label.text = f"Oszczędzanie baterii WŁĄCZONE — interwał próbkowania {prefs.profile.harvest_interval_battery_saver_sec:.0f}s"
         else:
-            self.btn_battery_saver.text = "🔋 Oszczędzanie baterii: WYŁ"
+            self.btn_battery_saver.text = "🔋 Baterie: WYŁ"
             self.btn_battery_saver.background_color = (0.18, 0.22, 0.30, 1.0)
             self.status_label.text = (
                 f"Oszczędzanie baterii wyłączone — interwał {prefs.profile.harvest_interval_sec:.0f}s"
             )
+
+    def on_toggle_predictive_warnings(self, _btn=None) -> None:
+        """Przełącza predykcyjne ostrzeżenia DPF/LTFT1 (F4)."""
+        prefs = self.controller.preferences_mgr
+        new_state = not prefs.profile.predictive_warnings_enabled
+        prefs.set_predictive_warnings(new_state)
+
+        if new_state:
+            self.btn_predictive_warnings.text = "🔮 Predykcyjne: WŁ"
+            self.btn_predictive_warnings.background_color = COLOR_SUCCESS
+            self.status_label.text = "Predykcyjne ostrzeżenia DPF/LTFT1 WŁĄCZONE"
+        else:
+            self.btn_predictive_warnings.text = "🔮 Predykcyjne: WYŁ"
+            self.btn_predictive_warnings.background_color = (0.18, 0.22, 0.30, 1.0)
+            self.status_label.text = "Predykcyjne ostrzeżenia DPF/LTFT1 wyłączone"
+
+    def on_toggle_auto_dtc_scan(self, _btn=None) -> None:
+        """Przełącza automatyczne skanowanie DTC w ruchu (F5)."""
+        prefs = self.controller.preferences_mgr
+        new_state = not prefs.profile.auto_dtc_scan_enabled
+        prefs.set_auto_dtc_scan(new_state)
+
+        # zsynchronizuj z AutoDiagnosisManager
+        if new_state:
+            self.controller.auto_diagnosis_manager.start_auto_scan()
+        else:
+            self.controller.auto_diagnosis_manager.stop_auto_scan()
+
+        if new_state:
+            self.btn_auto_dtc_scan.text = "🔍 Auto-skan: WŁ"
+            self.btn_auto_dtc_scan.background_color = COLOR_SUCCESS
+            interval = prefs.profile.auto_dtc_scan_interval_sec
+            self.status_label.text = f"Auto-skan DTC WŁĄCZONY — interwał {interval:.0f}s"
+        else:
+            self.btn_auto_dtc_scan.text = "🔍 Auto-skan: WYŁ"
+            self.btn_auto_dtc_scan.background_color = (0.18, 0.22, 0.30, 1.0)
+            self.status_label.text = "Auto-skan DTC wyłączony"
 
     def on_generate_post_trip_report(self, _btn=None) -> None:
         """Generuje podsumowanie przejazdu i prezentuje je na karcie raportu."""
@@ -3244,6 +3476,31 @@ class CarDoctorUI(BoxLayout):
         """Eksportuje zarejestrowaną sesję telemetrii do pliku CSV."""
         res = self.controller.export_telemetry_csv()
         self.status_label.text = res["message"]
+
+    def on_generate_anomaly_report(self, _btn=None) -> None:
+        """Generuje raport anomalii z rankingiem wg poważności i eksportuje do CSV (F3)."""
+        result = self.controller.generate_anomaly_report()
+
+        if not result["success"]:
+            self.status_label.text = result["message"]
+            return
+
+        report = result["report"]
+        summary = report["summary"]
+        critical_count = summary["critical_count"]
+        warning_count = summary["warning_count"]
+        info_count = summary["info_count"]
+
+        # Eksportuj raport do CSV
+        export_result = self.controller.export_anomaly_report_csv(report_data=report)
+
+        if export_result["success"]:
+            self.status_label.text = (
+                f"Raport anomalii: {critical_count} krytycznych, {warning_count} ostrzeżeń, {info_count} info. "
+                f"Wyeksportowano do {export_result['path'].split('/')[-1]}"
+            )
+        else:
+            self.status_label.text = f"Raport wygenerowany, ale błąd eksportu: {export_result['message']}"
 
     def on_dtc_lookup(self, _btn=None, allow_web: bool = False) -> None:
         """Wyszukuje szczegóły i rady dla kodu DTC z inputu w zakładce Diagnoza."""

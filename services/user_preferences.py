@@ -31,6 +31,12 @@ class UserPreferenceProfile:
     voice_alerts_during_drive: bool = True
     preferred_model_id: str = "qwen3.5-9b-mtp"
     lm_studio_endpoint: str = "http://172.31.208.1:1234/v1"
+
+    # F4/F5: Predykcyjne ostrzeżenia i auto-diagnostyka
+    predictive_warnings_enabled: bool = True  # DPF soot + LTFT1 drift
+    auto_dtc_scan_enabled: bool = False  # Auto-skanning DTC w ruchu (opt-in)
+    auto_dtc_scan_interval_sec: float = 30.0  # Interwał skanu (optymalizacja obciążenia OBD)
+
     user_decision_history: list[dict[str, Any]] = None  # type: ignore
 
     def __post_init__(self) -> None:
@@ -68,6 +74,9 @@ class UserPreferencesManager:
                 voice_alerts_during_drive=bool(data.get("voice_alerts_during_drive", True)),
                 preferred_model_id=str(data.get("preferred_model_id", "qwen3.5-9b-mtp")),
                 lm_studio_endpoint=str(data.get("lm_studio_endpoint", "http://172.31.208.1:1234/v1")),
+                predictive_warnings_enabled=bool(data.get("predictive_warnings_enabled", True)),
+                auto_dtc_scan_enabled=bool(data.get("auto_dtc_scan_enabled", False)),
+                auto_dtc_scan_interval_sec=float(data.get("auto_dtc_scan_interval_sec", 30.0)),
                 user_decision_history=list(data.get("user_decision_history", [])),
             )
         except Exception as e:
@@ -92,6 +101,28 @@ class UserPreferencesManager:
             {
                 "action": "set_battery_saver",
                 "enabled": self.profile.battery_saver_enabled,
+            }
+        )
+        self.save()
+
+    def set_predictive_warnings(self, enabled: bool) -> None:
+        """Włącza lub wyłącza predykcyjne ostrzeżenia DPF/LTFT1 (F4)."""
+        self.profile.predictive_warnings_enabled = bool(enabled)
+        self.profile.user_decision_history.append(
+            {
+                "action": "set_predictive_warnings",
+                "enabled": self.profile.predictive_warnings_enabled,
+            }
+        )
+        self.save()
+
+    def set_auto_dtc_scan(self, enabled: bool) -> None:
+        """Włącza lub wyłącza automatyczne skanowanie DTC w ruchu (F5)."""
+        self.profile.auto_dtc_scan_enabled = bool(enabled)
+        self.profile.user_decision_history.append(
+            {
+                "action": "set_auto_dtc_scan",
+                "enabled": self.profile.auto_dtc_scan_enabled,
             }
         )
         self.save()
