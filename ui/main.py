@@ -713,7 +713,7 @@ class DashboardController:
             obd_client=self.obd,
             telemetry_logger=self.telemetry_logger,
             sensor_manager=self.sensor_manager,
-            sampling_interval_sec=self.preferences_mgr.profile.harvest_interval_sec,
+            sampling_interval_sec=self.preferences_mgr.effective_harvest_interval_sec(),
         )
         self.telemetry_harvester.register_callback(self._on_harvester_sample)
         self.latest_agent_alert: str = ""
@@ -1104,10 +1104,19 @@ class DashboardController:
         import time
 
         alert = self.agent_advisor.process_sample(sample, time.time())
+        if not alert:
+            # Fallback: alarm niezależny od trybu agenta i cooldownu -
+            # przełamanie progu krytycznego zawsze wymaga natychmiastowej reakcji.
+            alert = self.agent_advisor.check_critical_thresholds(sample)
+
         if alert:
             self.latest_agent_alert = alert
             if self.preferences_mgr.profile.voice_alerts_during_drive:
                 self.voice_status_text = f"⚠ {alert}"
+
+    def apply_battery_saver_interval(self) -> None:
+        """Aktualizuje interwał próbkowania harvestera wg aktualnego trybu oszczędzania baterii."""
+        self.telemetry_harvester.set_interval(self.preferences_mgr.effective_harvest_interval_sec())
 
     def set_agent_mode(self, mode: AgentAnalysisMode | str, remember: bool = False) -> None:
         """Zmienia tryb pracy agenta (LIVE / POST_TRIP_ECO / ASK_USER)."""
@@ -2174,6 +2183,25 @@ class CarDoctorUI(BoxLayout):
         self.btn_post_trip_report.bind(on_press=self.on_generate_post_trip_report)
         agent_mode_row.add_widget(self.btn_post_trip_report)
 
+        # Przełącznik oszczędzania baterii (F1): rozszerza interwał próbkowania telemetrii
+        battery_saver_row = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=44)
+        self.btn_battery_saver = Button(
+            text=(
+                "🔋 Oszczędzanie baterii: WŁ"
+                if self.controller.preferences_mgr.profile.battery_saver_enabled
+                else "🔋 Oszczędzanie baterii: WYŁ"
+            ),
+            font_size="12sp",
+            bold=True,
+            size_hint_x=1.0,
+            background_normal="",
+            background_color=COLOR_SUCCESS
+            if self.controller.preferences_mgr.profile.battery_saver_enabled
+            else (0.18, 0.22, 0.30, 1.0),
+        )
+        self.btn_battery_saver.bind(on_press=self.on_toggle_battery_saver)
+        battery_saver_row.add_widget(self.btn_battery_saver)
+
         self.clear_btn = Button(
             text="✕ Skasuj kody błędów DTC",
             font_size="14sp",
@@ -2353,12 +2381,13 @@ class CarDoctorUI(BoxLayout):
         logging_card = StyledCard(
             orientation="vertical",
             size_hint_y=None,
-            height=120,
+            height=172,
             padding=[14, 12, 14, 12],
             spacing=8,
         )
         logging_card.add_widget(logging_row)
         logging_card.add_widget(agent_mode_row)
+        logging_card.add_widget(battery_saver_row)
         self.section_settings.add_widget(logging_card)
 
         # Dołączenie stałych elementów do content_box
@@ -3116,6 +3145,24 @@ class CarDoctorUI(BoxLayout):
         else:
             self.btn_agent_mode.background_color = (0.22, 0.28, 0.38, 1.0)
         self.status_label.text = f"Przełączono tryb agenta na: {nxt}"
+
+    def on_toggle_battery_saver(self, _btn=None) -> None:
+        """Przełącza tryb oszczędzania baterii i aktualizuje interwał próbkowania telemetrii."""
+        prefs = self.controller.preferences_mgr
+        new_state = not prefs.profile.battery_saver_enabled
+        prefs.set_battery_saver(new_state)
+        self.controller.apply_battery_saver_interval()
+
+        if new_state:
+            self.btn_battery_saver.text = "🔋 Oszczędzanie baterii: WŁ"
+            self.btn_battery_saver.background_color = COLOR_SUCCESS
+            self.status_label.text = f"Oszczędzanie baterii WŁĄCZONE — interwał próbkowania {prefs.profile.harvest_interval_battery_saver_sec:.0f}s"
+        else:
+            self.btn_battery_saver.text = "🔋 Oszczędzanie baterii: WYŁ"
+            self.btn_battery_saver.background_color = (0.18, 0.22, 0.30, 1.0)
+            self.status_label.text = (
+                f"Oszczędzanie baterii wyłączone — interwał {prefs.profile.harvest_interval_sec:.0f}s"
+            )
 
     def on_generate_post_trip_report(self, _btn=None) -> None:
         """Generuje podsumowanie przejazdu i prezentuje je na karcie raportu."""
