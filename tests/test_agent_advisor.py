@@ -83,3 +83,36 @@ def test_agent_advisor_post_trip_report(tmp_path: Path) -> None:
     assert "110 km/h" in report
     assert "2800 RPM" in report
     assert "92°C" in report
+
+
+def test_agent_advisor_check_critical_thresholds(tmp_path: Path) -> None:
+    """F2: alarm krytyczny działa niezależnie od trybu agenta i cooldownu process_sample."""
+    prefs = UserPreferencesManager(config_path=tmp_path / "prefs.json")
+    advisor = AgentAdvisor(preferences_manager=prefs)
+
+    # Przekroczenie progu krytycznego temperatury (>= 115°C)
+    sample_crit = {"rpm": 2000, "speed": 60, "coolant_temp": 118, "voltage": 13.8}
+    alert = advisor.check_critical_thresholds(sample_crit)
+    assert alert is not None
+    assert "KRYTYCZNE" in alert
+    assert "115.0" in alert  # próg krytyczny z STANDARD_METRIC_THRESHOLDS
+
+    # Napięcie poniżej progu krytycznego (<= 10.5 V)
+    sample_low_volt = {"rpm": 1800, "speed": 40, "coolant_temp": 90, "voltage": 10.2}
+    alert_volt = advisor.check_critical_thresholds(sample_low_volt)
+    assert alert_volt is not None
+    assert "KRYTYCZNE" in alert_volt
+
+    # Wartości w normie - brak alarmu krytycznego
+    sample_ok = {"rpm": 1500, "speed": 50, "coolant_temp": 90, "voltage": 14.2}
+    assert advisor.check_critical_thresholds(sample_ok) is None
+
+    # Brak metryk w próbce - brak alarmu
+    assert advisor.check_critical_thresholds({}) is None
+    # Nieprawidłowy typ wartości - ignorowany bez wyjątku
+    assert advisor.check_critical_thresholds({"coolant_temp": "błędne"}) is None
+
+    # Fallback w _on_harvester_sample: EKO nie blokuje alarmu krytycznego
+    advisor.set_mode(AgentAnalysisMode.POST_TRIP_ECO)
+    assert advisor.process_sample(sample_crit, current_time=100.0) is None  # EKO cichy
+    assert advisor.check_critical_thresholds(sample_crit) is not None  # ale alarm krytyczny działa

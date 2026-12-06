@@ -25,6 +25,7 @@ class UserPreferenceProfile:
     agent_analysis_mode: str = AgentAnalysisMode.ASK_USER.value
     battery_saver_enabled: bool = False
     harvest_interval_sec: float = 1.0
+    harvest_interval_battery_saver_sec: float = 5.0
     auto_harvest_on_connect: bool = True
     remember_agent_mode_choice: bool = False
     voice_alerts_during_drive: bool = True
@@ -61,6 +62,7 @@ class UserPreferencesManager:
                 agent_analysis_mode=data.get("agent_analysis_mode", AgentAnalysisMode.ASK_USER.value),
                 battery_saver_enabled=bool(data.get("battery_saver_enabled", False)),
                 harvest_interval_sec=float(data.get("harvest_interval_sec", 1.0)),
+                harvest_interval_battery_saver_sec=float(data.get("harvest_interval_battery_saver_sec", 5.0)),
                 auto_harvest_on_connect=bool(data.get("auto_harvest_on_connect", True)),
                 remember_agent_mode_choice=bool(data.get("remember_agent_mode_choice", False)),
                 voice_alerts_during_drive=bool(data.get("voice_alerts_during_drive", True)),
@@ -82,6 +84,23 @@ class UserPreferencesManager:
         except Exception as e:
             logger.error("Błąd zapisu preferencji do %s: %s", self.config_path, e)
             return False
+
+    def set_battery_saver(self, enabled: bool) -> None:
+        """Włącza lub wyłącza tryb oszczędzania baterii (zapisuje wybór)."""
+        self.profile.battery_saver_enabled = bool(enabled)
+        self.profile.user_decision_history.append(
+            {
+                "action": "set_battery_saver",
+                "enabled": self.profile.battery_saver_enabled,
+            }
+        )
+        self.save()
+
+    def effective_harvest_interval_sec(self) -> float:
+        """Zwraca efektywny interwał próbkowania wg trybu oszczędzania baterii."""
+        if self.profile.battery_saver_enabled:
+            return self.profile.harvest_interval_battery_saver_sec
+        return self.profile.harvest_interval_sec
 
     def set_agent_analysis_mode(self, mode: AgentAnalysisMode | str, remember: bool = False) -> None:
         """Aktualizuje tryb analizy agenta oraz opcjonalnie zapamiętuje wybór."""
