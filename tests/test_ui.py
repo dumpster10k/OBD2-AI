@@ -10,6 +10,7 @@ from services.user_preferences import UserPreferencesManager
 from ui.main import (
     COLOR_DANGER,
     COLOR_SUCCESS,
+    COLOR_WARNING,
     AIDoctorApp,
     CarDoctorUI,
     DashboardController,
@@ -1052,3 +1053,86 @@ def test_dtc_lookup_card_and_controller():
     ui.on_dtc_lookup()
     assert "P0524" in ui.dtc_lookup_result_label.text
     assert "oleju" in ui.dtc_lookup_result_label.text.lower()
+
+
+def test_dashboard_controller_evaluate_telemetry_statuses():
+    """KPI: kontroler ocenia statusy metryk na podstawie scentralizowanych progów."""
+    fake_conn = FakeOBDConnection(dtc=[], rpm=1500, speed=80, coolant=92, voltage=14.2)
+    client = OBDClient(connection=fake_conn)
+    controller = DashboardController(obd_client=client)
+
+    controller.refresh_telemetry()
+    statuses = controller.evaluate_telemetry_statuses()
+
+    assert statuses["coolant_temp"] == "optimal"  # 92°C w zakresie 85-98
+    assert statuses["voltage"] == "optimal"  # 14.2 V w zakresie 13.6-14.6
+    assert statuses["rpm"] == "optimal"  # 1500 w zakresie 750-3200
+    assert statuses["speed"] == "optimal"  # 80 km/h <= 140
+
+    # Przejście w stan krytyczny: przegrzanie
+    fake_conn.coolant = 118
+    controller.refresh_telemetry()
+    assert controller.evaluate_telemetry_statuses()["coolant_temp"] == "critical"
+
+
+def test_car_doctor_ui_kpi_tile_colors_use_thresholds():
+    """KPI: kafelki telemetrii kolorowane wg progów, nie magicznych liczb."""
+    fake_conn = FakeOBDConnection(dtc=[], rpm=1500, speed=0, coolant=108, voltage=11.2)
+    client = OBDClient(connection=fake_conn)
+    controller = DashboardController(obd_client=client)
+    ui = CarDoctorUI(controller=controller)
+
+    ui.on_refresh_telemetry()
+    # 108°C -> warning (99 < 108 < 115); 11.2 V -> warning (< 11.8, > 10.5)
+    assert tuple(ui.coolant_label.color) == COLOR_WARNING
+    assert tuple(ui.voltage_label.color) == COLOR_WARNING
+    assert tuple(ui.rpm_label.color) == COLOR_SUCCESS
+
+    # 118°C -> critical
+    fake_conn.coolant = 118
+    ui.on_refresh_telemetry()
+    assert tuple(ui.coolant_label.color) == COLOR_DANGER
+
+    # Mapowanie statusów dla celów testowych
+    assert ui._metric_status_labels["coolant_temp"][1] == "critical"
+    assert ui._metric_status_labels["rpm"][0] is ui.rpm_label
+
+
+def test_car_doctor_ui_voice_panel_improvements():
+    """Voice: szybka akcja powtórzenia odpowiedzi, blokada wielokrotnego wywołania."""
+    fake_conn = FakeOBDConnection(dtc=[], rpm=850, speed=0, coolant=88, voltage=14.1)
+    client = OBDClient(connection=fake_conn)
+    controller = DashboardController(obd_client=client)
+    controller.refresh_telemetry()
+    ui = CarDoctorUI(controller=controller)
+
+    # Nowa kontrolka powtórzenia odpowiedzi w panelu asystenta
+    assert hasattr(ui, "btn_voice_repeat")
+    assert hasattr(ui, "on_voice_repeat")
+
+    # Brak historii -> komunikat bez odtwarzania
+    ui.on_voice_repeat()
+    assert "Brak" in ui.voice_status_label.text
+
+    # Po zapytaniu głosowym: powtórzenie działa i blokada jest zniesiona
+    ui.on_quick_voice_command("Jaka jest temperatura płynu chłodzącego?")
+    assert controller.last_voice_audio  # audio zostało wygenerowane
+    ui.on_voice_repeat()
+    assert "Odtwarzanie" in ui.voice_status_label.text
+
+    # Blokada wielokrotnego wywołania podczas trwania komendy
+    calls: list[str] = []
+
+    def fake_record_and_handle_voice(duration_sec: float = 3.0):
+        calls.append("record")
+        return ("test", "odp", b"")
+
+    controller.record_and_handle_voice = fake_record_and_handle_voice
+    ui._voice_command_in_flight = True
+    ui.on_quick_voice_command("Test blokady")
+    assert calls == []  # komenda nie została wykonana - blokada aktywna
+    ui._voice_command_in_flight = False
+
+    # _submit_voice_query: puste zapytanie przy braku mikrofonu -> komunikat, brak wywołania
+    result = ui._submit_voice_query("")
+    assert result == ("", "", b"")
