@@ -4,6 +4,7 @@ import logging
 from typing import Any, Optional
 
 from services.llm_engine import DISCLAIMER_TEXT, LocalLLMEngine
+from services.telemetry_metrics import STANDARD_METRIC_THRESHOLDS
 from services.user_preferences import AgentAnalysisMode, UserPreferencesManager
 
 logger = logging.getLogger(__name__)
@@ -76,6 +77,35 @@ class AgentAdvisor:
         if alert:
             self.last_alert_time = current_time
             return alert
+        return None
+
+    def check_critical_thresholds(self, sample: dict[str, Any]) -> Optional[str]:
+        """Sprawdza czy któraś metryka przekroczyła próg krytyczny (critical_high/critical_low).
+
+        Zwraca komunikat alertu lub None. Nie podlega cooldownowi -
+        przełamanie progu krytycznego zawsze wymaga natychmiastowej reakcji.
+        """
+        for metric_key, thresholds in STANDARD_METRIC_THRESHOLDS.items():
+            raw = sample.get(metric_key)
+            if raw is None:
+                continue
+            try:
+                value = float(raw)
+            except (TypeError, ValueError):
+                continue
+            status = thresholds.evaluate(value)
+            if status != "critical":
+                continue
+            if thresholds.critical_high is not None and value >= thresholds.critical_high:
+                return (
+                    f"KRYTYCZNE: {thresholds.name} = {value:.1f}{thresholds.unit} "
+                    f"(próg krytyczny: {thresholds.critical_high}{thresholds.unit})!"
+                )
+            if thresholds.critical_low is not None and value <= thresholds.critical_low:
+                return (
+                    f"KRYTYCZNE: {thresholds.name} = {value:.1f}{thresholds.unit} "
+                    f"(próg krytyczny: {thresholds.critical_low}{thresholds.unit})!"
+                )
         return None
 
     def _detect_live_anomaly(self, sample: dict[str, Any]) -> Optional[str]:
