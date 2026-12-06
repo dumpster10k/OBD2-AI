@@ -801,6 +801,14 @@ class DashboardController:
             "connected": False,
         }
 
+    def evaluate_telemetry_statuses(self) -> dict[str, str]:
+        """Ocenia status każdej metryki KPI wg progów (optimal/warning/critical)."""
+        statuses: dict[str, str] = {}
+        for key, thresholds in STANDARD_METRIC_THRESHOLDS.items():
+            value = float(self.telemetry.get(key, 0.0))
+            statuses[key] = thresholds.evaluate(value)
+        return statuses
+
     def record_telemetry_point(self, telemetry_data: dict[str, Any]) -> None:
         """Zapisuje bieżącą próbkę telemetrii w buforze historii (max 50 próbek)."""
         max_points = 50
@@ -1295,6 +1303,11 @@ class CarDoctorUI(BoxLayout):
         self.is_landscape: bool = False
         self.screen_width: float = 800.0
         self.screen_height: float = 600.0
+
+        # Stany interakcji asystenta głosowego (blokada ponownej komendy w trakcie trwania TTS)
+        self._voice_command_in_flight: bool = False
+        # Mapowanie metryk KPI na etykiety kafelków telemetrii (wypełniane w update_telemetry_ui)
+        self._metric_status_labels: dict[str, Any] = {}
 
         if KIVY_AVAILABLE:
             try:
@@ -1982,6 +1995,31 @@ class CarDoctorUI(BoxLayout):
         quick_grid.add_widget(self.btn_cmd_help)
 
         self.voice_card.add_widget(quick_grid)
+
+        # Pasek szybkich akcji asystenta: powtórzenie odpowiedzi + szybkie zapytanie
+        voice_action_row = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=44)
+        self.btn_voice_repeat = Button(
+            text="◉ Powtórz ostatnią odpowiedź",
+            font_size="12sp",
+            bold=True,
+            size_hint_x=0.55,
+            background_normal="",
+            background_color=(0.35, 0.18, 0.62, 1.0),
+        )
+        self.btn_voice_repeat.bind(on_press=self.on_voice_repeat)
+        voice_action_row.add_widget(self.btn_voice_repeat)
+
+        self.btn_voice_assist_quick = Button(
+            text="◉ Zapytaj asystenta",
+            font_size="12sp",
+            bold=True,
+            size_hint_x=0.45,
+            background_normal="",
+            background_color=COLOR_VOICE,
+        )
+        self.btn_voice_assist_quick.bind(on_press=self.on_voice_assistant)
+        voice_action_row.add_widget(self.btn_voice_assist_quick)
+        self.voice_card.add_widget(voice_action_row)
 
         # Wiersz interakcji na żywo
         voice_live_row = BoxLayout(orientation="horizontal", spacing=6, size_hint_y=None, height=36)
@@ -2781,6 +2819,22 @@ class CarDoctorUI(BoxLayout):
         self.coolant_label.text = f"Temp. płynu: {coolant} °C"
         self.voltage_label.text = f"Napięcie: {voltage:.1f} V"
 
+        # Ocena statusu KPI wg scentralizowanych progów (zamiast rozproszonych magicznych liczb)
+        statuses = self.controller.evaluate_telemetry_statuses()
+        status_colors: dict[str, tuple[float, float, float, float]] = {
+            "optimal": COLOR_SUCCESS,
+            "warning": COLOR_WARNING,
+            "critical": COLOR_DANGER,
+        }
+        self._metric_status_labels = {
+            "rpm": (self.rpm_label, statuses.get("rpm", "optimal")),
+            "speed": (self.speed_label, statuses.get("speed", "optimal")),
+            "coolant_temp": (self.coolant_label, statuses.get("coolant_temp", "optimal")),
+            "voltage": (self.voltage_label, statuses.get("voltage", "optimal")),
+        }
+        for _metric, (label, status) in self._metric_status_labels.items():
+            label.color = status_colors.get(status, COLOR_SUCCESS)
+
         # Obliczanie min/max w stylu Car Scanner ze statystyk próbkowania
         rpm_stats = calculate_series_stats(self.controller.get_telemetry_history("rpm"))
         speed_stats = calculate_series_stats(self.controller.get_telemetry_history("speed"))
@@ -2818,18 +2872,6 @@ class CarDoctorUI(BoxLayout):
 
         hist = self.controller.get_telemetry_history(self.chart.current_metric)
         self.chart.update_history(hist)
-
-        if coolant >= 115:
-            self.coolant_label.color = COLOR_DANGER
-        elif coolant >= 105:
-            self.coolant_label.color = COLOR_WARNING
-        else:
-            self.coolant_label.color = COLOR_SUCCESS
-
-        if voltage > 0 and voltage < 11.8:
-            self.voltage_label.color = COLOR_WARNING
-        else:
-            self.voltage_label.color = COLOR_SUCCESS
 
         # Aktualizacja kafelków sensorów na żywo jeśli widok All Sensors jest aktywny
         if hasattr(self, "active_tab") and self.active_tab in ("all_sensors", "all"):
@@ -2985,13 +3027,43 @@ class CarDoctorUI(BoxLayout):
         self.report_summary_label.text = f"Odpowiedź asystenta głosowego:\n{answer}\n\n{DISCLAIMER_TEXT}"
         play_wav_bytes_async(audio_bytes)
 
+    def _submit_voice_query(self, query_text: str) -> tuple[str, str, bytes]:
+        """Wysyła zapytanie do asystenta i prezentuje odpowiedź z blokadą wielokrotnego wywołania."""
+        if self._voice_command_in_flight:
+            return self.last_voice_query, self.last_voice_response, self.last_voice_audio
+
+        mic_status = self.controller.get_microphone_status()
+        if not mic_status.get("is_live") and not query_text.strip():
+            self.voice_status_label.text = "Mikrofon fizyczny niedostępny (użyj pola obok lub zainstaluj sounddevice)"
+            self.status_label.text = "Głos: Brak fizycznego mikrofonu"
+            return "", "", b""
+
+        self._voice_command_in_flight = True
+        try:
+            if query_text.strip():
+                result = self.controller.handle_voice_input(text_query=query_text)
+                prefix = "Zapytanie"
+            else:
+                result = self.controller.record_and_handle_voice()
+                prefix = "Rozpoznano mowę"
+        finally:
+            self._voice_command_in_flight = False
+
+        query, answer, audio_bytes = result
+        self._present_voice_response(prefix, query, answer, audio_bytes)
+        return result
+
     def on_quick_voice_command(self, prompt: str) -> None:
         """Wykonuje szybkie predefiniowane zapytanie głosowe."""
+        if self._voice_command_in_flight:
+            return
         query, answer, audio_bytes = self.controller.handle_quick_voice_command(prompt)
         self._present_voice_response("Komenda", query, answer, audio_bytes)
 
     def on_voice_record_button(self, _btn=None) -> None:
         """Nagrywa mowę z mikrofonu i przetwarza przez STT -> Analiza -> TTS."""
+        if self._voice_command_in_flight:
+            return
         mic_status = self.controller.get_microphone_status()
         if not mic_status.get("is_live"):
             self.voice_status_label.text = "Mikrofon fizyczny niedostępny (użyj pola obok lub zainstaluj sounddevice)"
@@ -3014,6 +3086,14 @@ class CarDoctorUI(BoxLayout):
     def on_voice_assistant(self, _btn=None) -> None:
         query, answer, audio_bytes = self.controller.handle_voice_input(text_query="Co z autem?")
         self._present_voice_response("Komenda", query, answer, audio_bytes)
+
+    def on_voice_repeat(self, _btn=None) -> None:
+        """Ponownie odtwarza ostatnią wygenerowaną odpowiedź asystenta głosowego (TTS)."""
+        if not self.controller.last_voice_audio:
+            self.voice_status_label.text = "Brak zapisanej odpowiedzi do powtórzenia"
+            return
+        play_wav_bytes_async(self.controller.last_voice_audio)
+        self.voice_status_label.text = f'Odtwarzanie ostatniej odpowiedzi: "{self.controller.last_voice_query}"'
 
     def on_toggle_agent_mode(self, _btn=None) -> None:
         """Przełącza tryb pracy asystenta AI między LIVE, POST_TRIP_ECO i ASK_USER."""
