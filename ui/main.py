@@ -137,6 +137,7 @@ from services.actuator_testing import (
 )
 from services.agent_advisor import AgentAdvisor
 from services.ai_engine import AIEngine
+from services.auto_diagnosis import AutoDiagnosisManager
 from services.diagnostic_ai import DiagnosisReport
 from services.diagnostic_knowledge_base import (
     DiagnosticKnowledgeBase,
@@ -153,6 +154,7 @@ from services.model_downloader import (
     HUGGINGFACE_MODEL_REGISTRY,
     ModelDownloader,
 )
+from services.predictive_analyzer import PredictiveAnalyzer
 from services.sensor_manager import SensorManager
 from services.speech_service import (
     RECOMMENDED_SPEECH_MODELS,
@@ -729,6 +731,16 @@ class DashboardController:
         )
         self.telemetry_harvester.register_callback(self._on_harvester_sample)
         self.latest_agent_alert: str = ""
+        self.predictive_analyzer: PredictiveAnalyzer = PredictiveAnalyzer()
+        self.ltft1_history: list[float] = []  # Historia LTFT1 do analizy trendu
+
+        # F5: Auto-diagnosis manager (automatyczne skanowanie DTC w ruchu)
+        self.auto_diagnosis_manager: AutoDiagnosisManager = AutoDiagnosisManager(
+            obd_client=self.obd,
+            telemetry_logger=self.telemetry_logger,
+            speech_service=None,  # TODO: Podłączyć SpeechService gdy dostępny
+        )
+
         self._init_lm_studio_if_available()
 
     def list_actuator_tests(self, category: Optional[str] = None) -> list[ActuatorTestDefinition]:
@@ -1113,6 +1125,24 @@ class DashboardController:
         """Obsługuje nową próbkę z wątku zbierającego telemetrię."""
         self.telemetry.update(sample)
         self.record_telemetry_point(sample)
+
+        # F4: Predykcyjne ostrzeżenia (DPF soot, LTFT1 drift)
+        predictive_alert = self.predictive_analyzer.check_and_format_alerts(sample, ltft1_history=self.ltft1_history)
+        if predictive_alert:
+            self.latest_agent_alert = predictive_alert
+            if self.preferences_mgr.profile.voice_alerts_during_drive:
+                self.voice_status_text = f"🔮 {predictive_alert}"
+
+            # Zapisz LTFT1 do historii (do analizy trendu)
+            ltft1_val = sample.get("LTFT1") or sample.get("fuel_trim_bank1")
+            if ltft1_val is not None:
+                try:
+                    self.ltft1_history.append(float(ltft1_val))
+                    if len(self.ltft1_history) > 50:  # Zachowaj ostatnie 50 próbek
+                        self.ltft1_history = self.ltft1_history[-50:]
+                except (TypeError, ValueError):
+                    pass
+
         import time
 
         alert = self.agent_advisor.process_sample(sample, time.time())
@@ -1121,10 +1151,23 @@ class DashboardController:
             # przełamanie progu krytycznego zawsze wymaga natychmiastowej reakcji.
             alert = self.agent_advisor.check_critical_thresholds(sample)
 
-        if alert:
+        if alert and not predictive_alert:  # Nie nadpisuj alertu predykcyjnego
             self.latest_agent_alert = alert
             if self.preferences_mgr.profile.voice_alerts_during_drive:
                 self.voice_status_text = f"⚠ {alert}"
+
+        # F5: Automatyczne skanowanie DTC w tle (jeśli włączone)
+        if self.auto_diagnosis_manager.auto_scan_enabled:
+            scan_result = self.auto_diagnosis_manager.scan_and_detect_changes(session_id=self.current_session_id)
+
+            if scan_result.get("alert_message"):
+                # Wykryto zmianę DTC - wyświetl alert i spróbuj TTS
+                dtc_alert = f"🔍 {scan_result['alert_message']}"
+                self.latest_agent_alert = dtc_alert
+                if self.preferences_mgr.profile.voice_alerts_during_drive:
+                    self.voice_status_text = dtc_alert
+                    # TTS jeśli dostępny serwis mowy
+                    self.auto_diagnosis_manager.speak_alert(scan_result["alert_message"])
 
     def apply_battery_saver_interval(self) -> None:
         """Aktualizuje interwał próbkowania harvestera wg aktualnego trybu oszczędzania baterii."""
