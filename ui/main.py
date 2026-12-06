@@ -687,6 +687,9 @@ class DashboardController:
         self.mic_enabled: bool = True
         self.load_available_speech_models()
 
+        # F5: SpeechService dla auto-diagnosis TTS (lazy initialization)
+        self._speech_service: Optional[Any] = None  # Będzie zainicjalizowany przy pierwszym użyciu
+
         # Moduł konfiguracji połączeń (Mobile BT / Laptop USB & BT)
         self.connection_config: dict[str, Any] = {
             "profile_key": "mobile_bt",
@@ -735,13 +738,29 @@ class DashboardController:
         self.ltft1_history: list[float] = []  # Historia LTFT1 do analizy trendu
 
         # F5: Auto-diagnosis manager (automatyczne skanowanie DTC w ruchu)
+        # SpeechService będzie podłączony lazy przy pierwszym użyciu TTS
         self.auto_diagnosis_manager: AutoDiagnosisManager = AutoDiagnosisManager(
             obd_client=self.obd,
             telemetry_logger=self.telemetry_logger,
-            speech_service=None,  # TODO: Podłączyć SpeechService gdy dostępny
+            speech_service=None,  # Lazy initialization - patrz _get_speech_service()
         )
 
         self._init_lm_studio_if_available()
+
+    def _get_speech_service(self) -> Optional[Any]:
+        """Lazy initialization SpeechService dla TTS (F5)."""
+        if self._speech_service is None:
+            try:
+                from services.speech_service import SpeechService
+
+                # Sprawdź czy jest dostępny TTS model
+                if self.available_tts_models:
+                    self._speech_service = SpeechService()
+                    logger.info("SpeechService zainicjalizowany dla TTS")
+            except Exception as e:
+                logger.debug("SpeechService niedostępny: %s", e)
+
+        return self._speech_service
 
     def list_actuator_tests(self, category: Optional[str] = None) -> list[ActuatorTestDefinition]:
         """Zwraca listę dostępnych procedur testowania elementów wykonawczych."""
@@ -1157,7 +1176,21 @@ class DashboardController:
                 self.voice_status_text = f"⚠ {alert}"
 
         # F5: Automatyczne skanowanie DTC w tle (jeśli włączone)
-        if self.auto_diagnosis_manager.auto_scan_enabled:
+        # Optymalizacja: sprawdzaj interwał (domyślnie 30s) aby nie obciążać OBD
+        import time
+
+        current_time = time.time()
+        scan_interval = self.preferences_mgr.profile.auto_dtc_scan_interval_sec
+
+        should_scan = False
+        if not hasattr(self, "_last_auto_dtc_scan_time"):
+            self._last_auto_dtc_scan_time = 0.0
+            should_scan = True
+        elif current_time - self._last_auto_dtc_scan_time >= scan_interval:
+            should_scan = True
+
+        if self.preferences_mgr.profile.auto_dtc_scan_enabled and should_scan:
+            self._last_auto_dtc_scan_time = current_time
             scan_result = self.auto_diagnosis_manager.scan_and_detect_changes(session_id=self.current_session_id)
 
             if scan_result.get("alert_message"):
@@ -1166,7 +1199,11 @@ class DashboardController:
                 self.latest_agent_alert = dtc_alert
                 if self.preferences_mgr.profile.voice_alerts_during_drive:
                     self.voice_status_text = dtc_alert
-                    # TTS jeśli dostępny serwis mowy
+                    # TTS jeśli dostępny serwis mowy (lazy initialization)
+                    speech = self._get_speech_service()
+                    if speech and not hasattr(self.auto_diagnosis_manager, "speech"):
+                        # Podłącz SpeechService do managera przy pierwszym użyciu
+                        self.auto_diagnosis_manager.speech = speech
                     self.auto_diagnosis_manager.speak_alert(scan_result["alert_message"])
 
     def apply_battery_saver_interval(self) -> None:
@@ -2341,24 +2378,59 @@ class CarDoctorUI(BoxLayout):
         self.btn_post_trip_report.bind(on_press=self.on_generate_post_trip_report)
         agent_mode_row.add_widget(self.btn_post_trip_report)
 
-        # Przełącznik oszczędzania baterii (F1): rozszerza interwał próbkowania telemetrii
-        battery_saver_row = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=44)
+        # Przełączniki F1/F4/F5: oszczędzanie baterii, predykcyjne ostrzeżenia, auto-scan DTC
+        toggles_row = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=44)
+
         self.btn_battery_saver = Button(
             text=(
-                "🔋 Oszczędzanie baterii: WŁ"
-                if self.controller.preferences_mgr.profile.battery_saver_enabled
-                else "🔋 Oszczędzanie baterii: WYŁ"
+                "🔋 Baterie: WŁ" if self.controller.preferences_mgr.profile.battery_saver_enabled else "🔋 Baterie: WYŁ"
             ),
-            font_size="12sp",
+            font_size="11sp",
             bold=True,
-            size_hint_x=1.0,
+            size_hint_x=0.33,
             background_normal="",
             background_color=COLOR_SUCCESS
             if self.controller.preferences_mgr.profile.battery_saver_enabled
             else (0.18, 0.22, 0.30, 1.0),
         )
         self.btn_battery_saver.bind(on_press=self.on_toggle_battery_saver)
-        battery_saver_row.add_widget(self.btn_battery_saver)
+        toggles_row.add_widget(self.btn_battery_saver)
+
+        self.btn_predictive_warnings = Button(
+            text=(
+                "🔮 Predykcyjne: WŁ"
+                if self.controller.preferences_mgr.profile.predictive_warnings_enabled
+                else "🔮 Predykcyjne: WYŁ"
+            ),
+            font_size="11sp",
+            bold=True,
+            size_hint_x=0.33,
+            background_normal="",
+            background_color=COLOR_SUCCESS
+            if self.controller.preferences_mgr.profile.predictive_warnings_enabled
+            else (0.18, 0.22, 0.30, 1.0),
+        )
+        self.btn_predictive_warnings.bind(on_press=self.on_toggle_predictive_warnings)
+        toggles_row.add_widget(self.btn_predictive_warnings)
+
+        self.btn_auto_dtc_scan = Button(
+            text=(
+                "🔍 Auto-skan: WŁ"
+                if self.controller.preferences_mgr.profile.auto_dtc_scan_enabled
+                else "🔍 Auto-skan: WYŁ"
+            ),
+            font_size="11sp",
+            bold=True,
+            size_hint_x=0.34,
+            background_normal="",
+            background_color=COLOR_SUCCESS
+            if self.controller.preferences_mgr.profile.auto_dtc_scan_enabled
+            else (0.18, 0.22, 0.30, 1.0),
+        )
+        self.btn_auto_dtc_scan.bind(on_press=self.on_toggle_auto_dtc_scan)
+        toggles_row.add_widget(self.btn_auto_dtc_scan)
+
+        # logging_card zostanie zdefiniowany później (linia ~2614), toggles_row tam dodany
 
         self.clear_btn = Button(
             text="✕ Skasuj kody błędów DTC",
@@ -2550,7 +2622,7 @@ class CarDoctorUI(BoxLayout):
         )
         logging_card.add_widget(logging_row)
         logging_card.add_widget(agent_mode_row)
-        logging_card.add_widget(battery_saver_row)
+        logging_card.add_widget(toggles_row)  # F1/F4/F5 toggles
         self.section_settings.add_widget(logging_card)
 
         # Dołączenie stałych elementów do content_box
@@ -3328,15 +3400,52 @@ class CarDoctorUI(BoxLayout):
         self.controller.apply_battery_saver_interval()
 
         if new_state:
-            self.btn_battery_saver.text = "🔋 Oszczędzanie baterii: WŁ"
+            self.btn_battery_saver.text = "🔋 Baterie: WŁ"
             self.btn_battery_saver.background_color = COLOR_SUCCESS
             self.status_label.text = f"Oszczędzanie baterii WŁĄCZONE — interwał próbkowania {prefs.profile.harvest_interval_battery_saver_sec:.0f}s"
         else:
-            self.btn_battery_saver.text = "🔋 Oszczędzanie baterii: WYŁ"
+            self.btn_battery_saver.text = "🔋 Baterie: WYŁ"
             self.btn_battery_saver.background_color = (0.18, 0.22, 0.30, 1.0)
             self.status_label.text = (
                 f"Oszczędzanie baterii wyłączone — interwał {prefs.profile.harvest_interval_sec:.0f}s"
             )
+
+    def on_toggle_predictive_warnings(self, _btn=None) -> None:
+        """Przełącza predykcyjne ostrzeżenia DPF/LTFT1 (F4)."""
+        prefs = self.controller.preferences_mgr
+        new_state = not prefs.profile.predictive_warnings_enabled
+        prefs.set_predictive_warnings(new_state)
+
+        if new_state:
+            self.btn_predictive_warnings.text = "🔮 Predykcyjne: WŁ"
+            self.btn_predictive_warnings.background_color = COLOR_SUCCESS
+            self.status_label.text = "Predykcyjne ostrzeżenia DPF/LTFT1 WŁĄCZONE"
+        else:
+            self.btn_predictive_warnings.text = "🔮 Predykcyjne: WYŁ"
+            self.btn_predictive_warnings.background_color = (0.18, 0.22, 0.30, 1.0)
+            self.status_label.text = "Predykcyjne ostrzeżenia DPF/LTFT1 wyłączone"
+
+    def on_toggle_auto_dtc_scan(self, _btn=None) -> None:
+        """Przełącza automatyczne skanowanie DTC w ruchu (F5)."""
+        prefs = self.controller.preferences_mgr
+        new_state = not prefs.profile.auto_dtc_scan_enabled
+        prefs.set_auto_dtc_scan(new_state)
+
+        # zsynchronizuj z AutoDiagnosisManager
+        if new_state:
+            self.controller.auto_diagnosis_manager.start_auto_scan()
+        else:
+            self.controller.auto_diagnosis_manager.stop_auto_scan()
+
+        if new_state:
+            self.btn_auto_dtc_scan.text = "🔍 Auto-skan: WŁ"
+            self.btn_auto_dtc_scan.background_color = COLOR_SUCCESS
+            interval = prefs.profile.auto_dtc_scan_interval_sec
+            self.status_label.text = f"Auto-skan DTC WŁĄCZONY — interwał {interval:.0f}s"
+        else:
+            self.btn_auto_dtc_scan.text = "🔍 Auto-skan: WYŁ"
+            self.btn_auto_dtc_scan.background_color = (0.18, 0.22, 0.30, 1.0)
+            self.status_label.text = "Auto-skan DTC wyłączony"
 
     def on_generate_post_trip_report(self, _btn=None) -> None:
         """Generuje podsumowanie przejazdu i prezentuje je na karcie raportu."""
