@@ -153,6 +153,7 @@ from services.model_downloader import (
     HUGGINGFACE_MODEL_REGISTRY,
     ModelDownloader,
 )
+from services.predictive_analyzer import PredictiveAnalyzer
 from services.sensor_manager import SensorManager
 from services.speech_service import (
     RECOMMENDED_SPEECH_MODELS,
@@ -729,6 +730,8 @@ class DashboardController:
         )
         self.telemetry_harvester.register_callback(self._on_harvester_sample)
         self.latest_agent_alert: str = ""
+        self.predictive_analyzer: PredictiveAnalyzer = PredictiveAnalyzer()
+        self.ltft1_history: list[float] = []  # Historia LTFT1 do analizy trendu
         self._init_lm_studio_if_available()
 
     def list_actuator_tests(self, category: Optional[str] = None) -> list[ActuatorTestDefinition]:
@@ -1113,6 +1116,24 @@ class DashboardController:
         """Obsługuje nową próbkę z wątku zbierającego telemetrię."""
         self.telemetry.update(sample)
         self.record_telemetry_point(sample)
+
+        # F4: Predykcyjne ostrzeżenia (DPF soot, LTFT1 drift)
+        predictive_alert = self.predictive_analyzer.check_and_format_alerts(sample, ltft1_history=self.ltft1_history)
+        if predictive_alert:
+            self.latest_agent_alert = predictive_alert
+            if self.preferences_mgr.profile.voice_alerts_during_drive:
+                self.voice_status_text = f"🔮 {predictive_alert}"
+
+            # Zapisz LTFT1 do historii (do analizy trendu)
+            ltft1_val = sample.get("LTFT1") or sample.get("fuel_trim_bank1")
+            if ltft1_val is not None:
+                try:
+                    self.ltft1_history.append(float(ltft1_val))
+                    if len(self.ltft1_history) > 50:  # Zachowaj ostatnie 50 próbek
+                        self.ltft1_history = self.ltft1_history[-50:]
+                except (TypeError, ValueError):
+                    pass
+
         import time
 
         alert = self.agent_advisor.process_sample(sample, time.time())
@@ -1121,7 +1142,7 @@ class DashboardController:
             # przełamanie progu krytycznego zawsze wymaga natychmiastowej reakcji.
             alert = self.agent_advisor.check_critical_thresholds(sample)
 
-        if alert:
+        if alert and not predictive_alert:  # Nie nadpisuj alertu predykcyjnego
             self.latest_agent_alert = alert
             if self.preferences_mgr.profile.voice_alerts_during_drive:
                 self.voice_status_text = f"⚠ {alert}"
