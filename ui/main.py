@@ -210,6 +210,10 @@ COLOR_DANGER = (0.88, 0.11, 0.28, 1.0)  # Krytyczny / Kasowanie (Rose #E11D48)
 COLOR_VOICE = (0.49, 0.23, 0.93, 1.0)  # Asystent mowy (Violet #7C3AED)
 COLOR_TEXT_MUTED = (0.58, 0.64, 0.72, 1.0)  # Tekst pomocniczy #94A3B8
 
+# Design tokens dotykowe (minimalny cel dotyczący: iOS 44pt / Android 48dp)
+TOUCH_TARGET_MIN = 44  # dp/pt — minimalna wysokość elementu interaktywnego
+TOUCH_SPACING_MIN = 8  # px — minimalny odstęp między celami dotykowymi (rytm 4/8dp)
+
 # Profile połączeń z adapterem OBD (Mobile Bluetooth vs Laptop USB / Bluetooth)
 CONNECTION_PROFILES: dict[str, dict[str, Any]] = {
     "mobile_bt": {
@@ -351,8 +355,8 @@ class TelemetryChart(StyledCard):
         self.current_metric = "rpm"
         self.history: list[float] = [0.0]
 
-        # 1. Pasek nagłówka z przełącznikiem metryk
-        header_box = BoxLayout(size_hint_y=None, height=28, spacing=6)
+        # 1. Pasek nagłówka z przełącznikiem metryk (cele dotykowe >= 44pt/48dp, rytm 4/8dp)
+        header_box = BoxLayout(size_hint_y=None, height=TOUCH_TARGET_MIN, spacing=TOUCH_SPACING_MIN)
         self.chart_title = Label(
             text="▲ WYKRES TELEMETRII (OBROTY - RPM)",
             font_size="13sp",
@@ -366,9 +370,11 @@ class TelemetryChart(StyledCard):
 
         self.btn_rpm = Button(
             text="RPM",
-            font_size="11sp",
+            font_size="12sp",
             bold=True,
             size_hint_x=0.13,
+            size_hint_y=None,
+            height=TOUCH_TARGET_MIN,
             background_normal="",
             background_color=COLOR_PRIMARY,
         )
@@ -377,9 +383,11 @@ class TelemetryChart(StyledCard):
 
         self.btn_speed = Button(
             text="KM/H",
-            font_size="11sp",
+            font_size="12sp",
             bold=True,
             size_hint_x=0.14,
+            size_hint_y=None,
+            height=TOUCH_TARGET_MIN,
             background_normal="",
             background_color=(0.18, 0.22, 0.30, 1.0),
         )
@@ -388,9 +396,11 @@ class TelemetryChart(StyledCard):
 
         self.btn_temp = Button(
             text="TEMP",
-            font_size="11sp",
+            font_size="12sp",
             bold=True,
             size_hint_x=0.14,
+            size_hint_y=None,
+            height=TOUCH_TARGET_MIN,
             background_normal="",
             background_color=(0.18, 0.22, 0.30, 1.0),
         )
@@ -399,9 +409,11 @@ class TelemetryChart(StyledCard):
 
         self.btn_volt = Button(
             text="VOLT",
-            font_size="11sp",
+            font_size="12sp",
             bold=True,
             size_hint_x=0.14,
+            size_hint_y=None,
+            height=TOUCH_TARGET_MIN,
             background_normal="",
             background_color=(0.18, 0.22, 0.30, 1.0),
         )
@@ -581,7 +593,7 @@ class DialGaugeWidget(StyledCard):
         # Etykieta strefy statusu
         self.status_badge = Label(
             text="Status: Norma",
-            font_size="10sp",
+            font_size="11sp",
             size_hint_y=None,
             height=18,
             color=COLOR_SUCCESS,
@@ -1423,7 +1435,7 @@ class CarDoctorUI(BoxLayout):
         # ---------------------------------------------------------------------
         # Pasek zakładek w stylu Car Scanner (Tab Navigation Bar)
         # ---------------------------------------------------------------------
-        self.tab_nav_bar = GridLayout(cols=6, spacing=4, size_hint_y=None, height=36)
+        self.tab_nav_bar = GridLayout(cols=6, spacing=TOUCH_SPACING_MIN, size_hint_y=None, height=TOUCH_TARGET_MIN)
 
         self.btn_tab_dash = Button(
             text=icon_text(ICON_SPEED, "Pulpit"),
@@ -1503,7 +1515,7 @@ class CarDoctorUI(BoxLayout):
         # ---------------------------------------------------------------------
         # A. Modele mowy (STT/TTS)
         # ---------------------------------------------------------------------
-        speech_selector_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=5)
+        speech_selector_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=TOUCH_SPACING_MIN)
         if hasattr(speech_selector_box, "setter"):
             speech_selector_box.bind(minimum_height=speech_selector_box.setter("height"))
         self.speech_status_label = Label(
@@ -1515,7 +1527,7 @@ class CarDoctorUI(BoxLayout):
         )
         speech_selector_box.add_widget(self.speech_status_label)
 
-        self.speech_grid = GridLayout(cols=2, spacing=5, size_hint_y=None)
+        self.speech_grid = GridLayout(cols=2, spacing=TOUCH_SPACING_MIN, size_hint_y=None)
         if hasattr(self.speech_grid, "setter"):
             self.speech_grid.bind(minimum_height=self.speech_grid.setter("height"))
         self.speech_grid.cols = 2
@@ -1525,7 +1537,7 @@ class CarDoctorUI(BoxLayout):
         # ---------------------------------------------------------------------
         # B. Modele AI (LLM)
         # ---------------------------------------------------------------------
-        model_selector_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=5)
+        model_selector_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=TOUCH_SPACING_MIN)
         if hasattr(model_selector_box, "setter"):
             model_selector_box.bind(minimum_height=model_selector_box.setter("height"))
         self.model_status_label = Label(
@@ -1536,7 +1548,7 @@ class CarDoctorUI(BoxLayout):
             bold=True,
         )
         model_selector_box.add_widget(self.model_status_label)
-        self.models_grid = GridLayout(cols=1, spacing=5, size_hint_y=None)
+        self.models_grid = GridLayout(cols=1, spacing=TOUCH_SPACING_MIN, size_hint_y=None)
         if hasattr(self.models_grid, "setter"):
             self.models_grid.bind(minimum_height=self.models_grid.setter("height"))
         self._create_model_cards()
@@ -1564,7 +1576,7 @@ class CarDoctorUI(BoxLayout):
         card_rpm.add_widget(Label(text="OBROTY", font_size="11sp", color=COLOR_TEXT_MUTED, size_hint_y=None, height=16))
         self.rpm_label = Label(text="Obroty: 0 RPM", font_size="17sp", bold=True, color=(0.06, 0.73, 0.85, 1.0))
         self.rpm_min_max_label = Label(
-            text="Min: 0 | Max: 0", font_size="10sp", color=COLOR_TEXT_MUTED, size_hint_y=None, height=14
+            text="Min: 0 | Max: 0", font_size="11sp", color=COLOR_TEXT_MUTED, size_hint_y=None, height=14
         )
         card_rpm.add_widget(self.rpm_label)
         card_rpm.add_widget(self.rpm_min_max_label)
@@ -1580,7 +1592,7 @@ class CarDoctorUI(BoxLayout):
         )
         self.speed_label = Label(text="Prędkość: 0 km/h", font_size="17sp", bold=True, color=(0.06, 0.73, 0.85, 1.0))
         self.speed_min_max_label = Label(
-            text="Min: 0 | Max: 0", font_size="10sp", color=COLOR_TEXT_MUTED, size_hint_y=None, height=14
+            text="Min: 0 | Max: 0", font_size="11sp", color=COLOR_TEXT_MUTED, size_hint_y=None, height=14
         )
         card_speed.add_widget(self.speed_label)
         card_speed.add_widget(self.speed_min_max_label)
@@ -1596,7 +1608,7 @@ class CarDoctorUI(BoxLayout):
         )
         self.coolant_label = Label(text="Temp. płynu: 0 °C", font_size="17sp", bold=True, color=(0.16, 0.80, 0.53, 1.0))
         self.coolant_min_max_label = Label(
-            text="Min: 0°C | Max: 0°C", font_size="10sp", color=COLOR_TEXT_MUTED, size_hint_y=None, height=14
+            text="Min: 0°C | Max: 0°C", font_size="11sp", color=COLOR_TEXT_MUTED, size_hint_y=None, height=14
         )
         card_coolant.add_widget(self.coolant_label)
         card_coolant.add_widget(self.coolant_min_max_label)
@@ -1612,7 +1624,7 @@ class CarDoctorUI(BoxLayout):
         )
         self.voltage_label = Label(text="Napięcie: 0.0 V", font_size="17sp", bold=True, color=(0.16, 0.80, 0.53, 1.0))
         self.voltage_min_max_label = Label(
-            text="Min: 0.0V | Max: 0.0V", font_size="10sp", color=COLOR_TEXT_MUTED, size_hint_y=None, height=14
+            text="Min: 0.0V | Max: 0.0V", font_size="11sp", color=COLOR_TEXT_MUTED, size_hint_y=None, height=14
         )
         card_volt.add_widget(self.voltage_label)
         card_volt.add_widget(self.voltage_min_max_label)
@@ -1625,7 +1637,7 @@ class CarDoctorUI(BoxLayout):
             font_size="13sp",
             bold=True,
             size_hint_y=None,
-            height=38,
+            height=TOUCH_TARGET_MIN,
             background_normal="",
             background_color=(0.20, 0.25, 0.35, 1.0),
         )
@@ -1662,11 +1674,17 @@ class CarDoctorUI(BoxLayout):
         settings_card.add_widget(settings_header)
 
         # Szybkie profile połączenia
-        profiles_grid = GridLayout(cols=5, spacing=4, size_hint_y=None, height=34)
+        # Profile połączenia: 2 kolumny — każdy cel dotykowy >= 44pt, odstęp 8dp (rytm 4/8)
+        profiles_grid = GridLayout(
+            cols=2,
+            spacing=TOUCH_SPACING_MIN,
+            size_hint_y=None,
+            height=2 * TOUCH_TARGET_MIN + TOUCH_SPACING_MIN,
+        )
 
         self.btn_prof_mobile_bt = Button(
             text="■ Mobile BT",
-            font_size="10sp",
+            font_size="12sp",
             bold=True,
             background_normal="",
             background_color=COLOR_PRIMARY,
@@ -1676,7 +1694,7 @@ class CarDoctorUI(BoxLayout):
 
         self.btn_prof_laptop_linux = Button(
             text="■ Linux USB",
-            font_size="10sp",
+            font_size="12sp",
             bold=True,
             background_normal="",
             background_color=(0.18, 0.22, 0.30, 1.0),
@@ -1686,7 +1704,7 @@ class CarDoctorUI(BoxLayout):
 
         self.btn_prof_laptop_win = Button(
             text="■ Win COM",
-            font_size="10sp",
+            font_size="12sp",
             bold=True,
             background_normal="",
             background_color=(0.18, 0.22, 0.30, 1.0),
@@ -1696,7 +1714,7 @@ class CarDoctorUI(BoxLayout):
 
         self.btn_prof_laptop_bt = Button(
             text="■ Laptop BT",
-            font_size="10sp",
+            font_size="12sp",
             bold=True,
             background_normal="",
             background_color=(0.18, 0.22, 0.30, 1.0),
@@ -1706,7 +1724,7 @@ class CarDoctorUI(BoxLayout):
 
         self.btn_prof_auto = Button(
             text="◎ Auto",
-            font_size="10sp",
+            font_size="12sp",
             bold=True,
             background_normal="",
             background_color=(0.18, 0.22, 0.30, 1.0),
@@ -1717,7 +1735,7 @@ class CarDoctorUI(BoxLayout):
         settings_card.add_widget(profiles_grid)
 
         # Wiersz konfiguracji portu i prędkości baudrate
-        config_row = BoxLayout(size_hint_y=None, height=36, spacing=8)
+        config_row = BoxLayout(size_hint_y=None, height=TOUCH_TARGET_MIN, spacing=TOUCH_SPACING_MIN)
         config_row.add_widget(Label(text="Port / ID:", font_size="12sp", color=COLOR_TEXT_MUTED, size_hint_x=0.25))
         self.port_input = TextInput(
             text="OBDII",
@@ -1741,7 +1759,7 @@ class CarDoctorUI(BoxLayout):
         settings_card.add_widget(config_row)
 
         # Wiersz akcji połączenia
-        conn_actions = BoxLayout(size_hint_y=None, height=36, spacing=8)
+        conn_actions = BoxLayout(size_hint_y=None, height=TOUCH_TARGET_MIN, spacing=TOUCH_SPACING_MIN)
         self.connect_btn = Button(
             text="⚡ Połącz z adapterem",
             font_size="12sp",
@@ -1782,7 +1800,7 @@ class CarDoctorUI(BoxLayout):
         sim_container = StyledCard(
             orientation="vertical",
             size_hint_y=None,
-            height=165,
+            height=3 * TOUCH_TARGET_MIN + 2 * TOUCH_SPACING_MIN + 58,
             padding=[14, 12, 14, 12],
             spacing=8,
         )
@@ -1811,7 +1829,13 @@ class CarDoctorUI(BoxLayout):
         sim_header.add_widget(self.sim_toggle_btn)
         sim_container.add_widget(sim_header)
 
-        scenarios_grid = GridLayout(cols=3, spacing=6, size_hint_y=None, height=72)
+        scenarios_grid = GridLayout(
+            cols=2,
+            spacing=TOUCH_SPACING_MIN,
+            size_hint_y=None,
+            height=3 * TOUCH_TARGET_MIN + 2 * TOUCH_SPACING_MIN,
+        )
+        self.scenarios_grid = scenarios_grid
 
         self.btn_scen_clean = Button(
             text="● Czysty (OK)",
@@ -1937,7 +1961,13 @@ class CarDoctorUI(BoxLayout):
         self.voice_card.add_widget(voice_header)
 
         # Siatka 6 szybkich poleceń głosowych
-        quick_grid = GridLayout(cols=3, spacing=6, size_hint_y=None, height=72)
+        quick_grid = GridLayout(
+            cols=2,
+            spacing=TOUCH_SPACING_MIN,
+            size_hint_y=None,
+            height=3 * TOUCH_TARGET_MIN + 2 * TOUCH_SPACING_MIN,
+        )
+        self.quick_grid = quick_grid
 
         self.btn_cmd_temp = Button(
             text="◉ Temp. cieczy",
@@ -2031,7 +2061,12 @@ class CarDoctorUI(BoxLayout):
         self.voice_card.add_widget(voice_action_row)
 
         # Wiersz interakcji na żywo
-        voice_live_row = BoxLayout(orientation="horizontal", spacing=6, size_hint_y=None, height=36)
+        voice_live_row = BoxLayout(
+            orientation="horizontal",
+            spacing=TOUCH_SPACING_MIN,
+            size_hint_y=None,
+            height=TOUCH_TARGET_MIN,
+        )
 
         self.btn_voice_record = Button(
             text="◉ Nagraj (3s)",
@@ -2257,7 +2292,7 @@ class CarDoctorUI(BoxLayout):
         sensors_hdr.add_widget(self.btn_refresh_all_sensors)
         self.section_all_sensors.add_widget(sensors_hdr)
 
-        search_box = BoxLayout(size_hint_y=None, height=36, spacing=6)
+        search_box = BoxLayout(size_hint_y=None, height=TOUCH_TARGET_MIN, spacing=TOUCH_SPACING_MIN)
         self.sensor_search_input = TextInput(
             hint_text="◎ Filtruj sensory (np. rpm, ciecz, boost, olej, PID)...",
             multiline=False,
@@ -2309,7 +2344,12 @@ class CarDoctorUI(BoxLayout):
                 color=COLOR_PRIMARY,
             )
         )
-        lookup_row = BoxLayout(orientation="horizontal", spacing=6, size_hint_y=None, height=36)
+        lookup_row = BoxLayout(
+            orientation="horizontal",
+            spacing=TOUCH_SPACING_MIN,
+            size_hint_y=None,
+            height=TOUCH_TARGET_MIN,
+        )
         self.dtc_lookup_input = TextInput(
             hint_text="Wpisz kod (np. P0128, P0300, P0562)...",
             multiline=False,
@@ -2405,12 +2445,12 @@ class CarDoctorUI(BoxLayout):
         # Inicjalne odświeżenie danych telemetrii
         self.update_telemetry_ui()
 
-        # Przycisk włącz/wyłącz mikrofon
+        # Przycisk włącz/wyłącz mikrofon (cel dotykowy >= 44pt/48dp)
         self.mic_btn = Button(
             text="◉ Mikrofon: ON",
             size_hint_y=None,
-            height=40,
-            font_size=12,
+            height=TOUCH_TARGET_MIN,
+            font_size="12sp",
             bold=True,
             color=COLOR_SUCCESS if self.controller.mic_enabled else COLOR_DANGER,
         )
@@ -2419,14 +2459,14 @@ class CarDoctorUI(BoxLayout):
 
     def _create_speech_model_cards(self) -> None:
         """Tworzy karty dla modeli STT i TTS."""
-        stt_col = GridLayout(cols=1, spacing=5, size_hint_y=None)
+        stt_col = GridLayout(cols=1, spacing=TOUCH_SPACING_MIN, size_hint_y=None)
         if hasattr(stt_col, "setter"):
             stt_col.bind(minimum_height=stt_col.setter("height"))
         for model in self.controller.available_stt_models:
             card = self._create_speech_card(model, "STT")
             stt_col.add_widget(card)
 
-        tts_col = GridLayout(cols=1, spacing=5, size_hint_y=None)
+        tts_col = GridLayout(cols=1, spacing=TOUCH_SPACING_MIN, size_hint_y=None)
         if hasattr(tts_col, "setter"):
             tts_col.bind(minimum_height=tts_col.setter("height"))
         for model in self.controller.available_tts_models:
@@ -2438,13 +2478,18 @@ class CarDoctorUI(BoxLayout):
 
     def _create_speech_card(self, model: Any, model_type: str) -> BoxLayout:
         """Tworzy kartę modelu mowy."""
-        card = BoxLayout(orientation="vertical", size_hint_y=None, height=105, spacing=3)
+        card = BoxLayout(
+            orientation="vertical",
+            size_hint_y=None,
+            height=3 * TOUCH_TARGET_MIN + 2 * TOUCH_SPACING_MIN + 64,
+            spacing=TOUCH_SPACING_MIN,
+        )
 
         name_label = Label(
             text=model.name,
             size_hint_y=None,
             height=20,
-            font_size=11,
+            font_size=12,
             bold=True,
         )
         is_inst = self.controller.is_model_installed(model.model_id)
@@ -2453,13 +2498,13 @@ class CarDoctorUI(BoxLayout):
             text=f"■ {model.size_mb} MB | ◆ {model.ram_required_mb} MB | {status_tag}",
             size_hint_y=None,
             height=16,
-            font_size=10,
+            font_size=11,
         )
         desc_label = Label(
             text=model.description[:50] + "..." if len(model.description) > 50 else model.description,
             size_hint_y=None,
             height=16,
-            font_size=9,
+            font_size=10,
             color=COLOR_TEXT_MUTED,
         )
         card.add_widget(name_label)
@@ -2470,8 +2515,8 @@ class CarDoctorUI(BoxLayout):
             dl_btn = Button(
                 text="✕ Usuń" if is_inst else f"▼ Pobierz ({model.size_mb} MB)",
                 size_hint_y=None,
-                height=24,
-                font_size=9,
+                height=TOUCH_TARGET_MIN,
+                font_size=11,
                 background_normal="",
                 background_color=COLOR_DANGER if is_inst else (0.15, 0.35, 0.25, 1.0),
             )
@@ -2482,8 +2527,8 @@ class CarDoctorUI(BoxLayout):
         btn = Button(
             text=f"Wybierz {model_type}",
             size_hint_y=None,
-            height=28,
-            font_size=10,
+            height=TOUCH_TARGET_MIN,
+            font_size=11,
         )
         btn.bind(on_press=self._on_speech_card_press)
         btn.user_data = (model, model_type)
@@ -2540,7 +2585,12 @@ class CarDoctorUI(BoxLayout):
         """Tworzy karty dla każdego dostępnego modelu LLM."""
         for model in self.controller.available_models:
             # Karta modelu
-            model_card = BoxLayout(orientation="vertical", size_hint_y=None, height=115, spacing=3)
+            model_card = BoxLayout(
+                orientation="vertical",
+                size_hint_y=None,
+                height=3 * TOUCH_TARGET_MIN + 2 * TOUCH_SPACING_MIN + 66,
+                spacing=TOUCH_SPACING_MIN,
+            )
 
             # Nazwa modelu
             model_name_label = Label(
@@ -2582,8 +2632,8 @@ class CarDoctorUI(BoxLayout):
                 dl_btn = Button(
                     text="✕ Usuń" if is_inst else f"▼ Pobierz ({model.size_mb} MB)",
                     size_hint_y=None,
-                    height=26,
-                    font_size=10,
+                    height=TOUCH_TARGET_MIN,
+                    font_size=11,
                     background_normal="",
                     background_color=COLOR_DANGER if is_inst else (0.15, 0.35, 0.25, 1.0),
                 )
@@ -2595,8 +2645,8 @@ class CarDoctorUI(BoxLayout):
             select_btn = Button(
                 text="Wybierz",
                 size_hint_y=None,
-                height=30,
-                font_size=11,
+                height=TOUCH_TARGET_MIN,
+                font_size=12,
             )
             select_btn.bind(on_press=self._on_model_card_press)
             select_btn.user_data = model  # Przechowujemy obiekt modelu
@@ -2731,13 +2781,14 @@ class CarDoctorUI(BoxLayout):
 
         # 1. Dostosowanie paska zakładek (Tab Nav Bar)
         if width < 480:
-            # Wąski ekran w pionie (smartphone portrait): 2 rzędy po 3 przyciski
+            # Wąski ekran w pionie (smartphone portrait): 2 rzędy po 3 przyciski,
+            # każdy rząd na wysokości minimalnego celu dotykowego
             self.tab_nav_bar.cols = 3
-            self.tab_nav_bar.height = 72
+            self.tab_nav_bar.height = 2 * TOUCH_TARGET_MIN + TOUCH_SPACING_MIN
         else:
             # Szeroki ekran lub poziom: 1 rząd 6 przycisków
             self.tab_nav_bar.cols = 6
-            self.tab_nav_bar.height = 36
+            self.tab_nav_bar.height = TOUCH_TARGET_MIN
 
         # 2. Dostosowanie kafelków telemetrii (Grid Telemetry)
         if is_landscape and width >= 780:
@@ -2802,17 +2853,17 @@ class CarDoctorUI(BoxLayout):
             card = StyledCard(
                 orientation="vertical",
                 size_hint_y=None,
-                height=65,
+                height=70,
                 padding=[8, 6, 8, 6],
                 bg_color=(0.10, 0.14, 0.22, 1.0),
             )
             display_pid = f"{s.mode}{s.pid}" if s.mode else s.pid
             title = Label(
                 text=f"[{display_pid}] {s.name[:24]}",
-                font_size="10sp",
+                font_size="11sp",
                 color=COLOR_TEXT_MUTED,
                 size_hint_y=None,
-                height=16,
+                height=17,
                 halign="left",
             )
             val_lbl = Label(

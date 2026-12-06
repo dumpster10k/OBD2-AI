@@ -1013,7 +1013,7 @@ def test_car_scanner_responsive_layout():
     assert ui.is_landscape is False
     assert ui.grid_telemetry.cols == 2  # 2 kolumny wskaźników
     assert ui.tab_nav_bar.cols == 3  # 2 rzędy po 3 przyciski zakładek
-    assert ui.tab_nav_bar.height == 72
+    assert ui.tab_nav_bar.height == 96  # 2 * 44 + 8 (minimalny cel dotykowy)
     assert ui.all_sensors_grid.cols == 1  # 1 kolumna na wąskim ekranie
     assert ui.telemetry_container.height == 265
 
@@ -1130,6 +1130,7 @@ def test_car_doctor_ui_kpi_tile_colors_use_thresholds():
     ui = CarDoctorUI(controller=controller)
 
     ui.on_refresh_telemetry()
+    ui.on_refresh_telemetry()
     # 108°C -> warning (99 < 108 < 115); 11.2 V -> warning (< 11.8, > 10.5)
     assert tuple(ui.coolant_label.color) == COLOR_WARNING
     assert tuple(ui.voltage_label.color) == COLOR_WARNING
@@ -1217,3 +1218,68 @@ def test_car_doctor_ui_voice_panel_improvements():
     # _submit_voice_query: puste zapytanie przy braku mikrofonu -> komunikat, brak wywołania
     result = ui._submit_voice_query("")
     assert result == ("", "", b"")
+
+
+def test_car_doctor_ui_touch_targets():
+    """Elementy interaktywne spełniają minimalne cele dotykowe (iOS 44pt / Android 48dp)."""
+    from ui.main import TOUCH_SPACING_MIN, TOUCH_TARGET_MIN
+
+    fake_conn = FakeOBDConnection(dtc=[], rpm=900, speed=0, coolant=86, voltage=14.2)
+    client = OBDClient(connection=fake_conn)
+    controller = DashboardController(obd_client=client)
+    ui = CarDoctorUI(controller=controller)
+
+    # Pasek zakładek i przyciski metryk wykresu
+    assert ui.tab_nav_bar.height >= TOUCH_TARGET_MIN
+    for btn in (ui.chart.btn_rpm, ui.chart.btn_speed, ui.chart.btn_temp, ui.chart.btn_volt):
+        assert not btn.size_hint_y
+        assert btn.height >= TOUCH_TARGET_MIN
+
+    # Karty profili połączeń, scenariuszy i szybkich komend głosowych: 2 kolumny
+    # z wysokością wyniku z pełnowymiarowych rzędów dotykowych
+    assert ui.quick_grid.cols == 2
+    assert ui.quick_grid.height >= 3 * TOUCH_TARGET_MIN + 2 * TOUCH_SPACING_MIN
+    assert ui.scenarios_grid.cols == 2
+    assert ui.scenarios_grid.height >= 3 * TOUCH_TARGET_MIN + 2 * TOUCH_SPACING_MIN
+
+    # Główny przycisk skanowania i asystenta głosowego
+    assert not ui.scan_btn.size_hint_y
+    assert ui.scan_btn.height >= TOUCH_TARGET_MIN
+    assert not ui.voice_btn.size_hint_y
+    assert ui.voice_btn.height >= TOUCH_TARGET_MIN
+
+    # Minimalna wysokość karty modelu mowy (zawiera pełnowymiarowy przycisk wyboru)
+    speech_spec = SpeechModelSpec(
+        model_id="t1",
+        name="Test STT",
+        type="stt",
+        size_mb=10,
+        ram_required_mb=50,
+        language="pl",
+        format="onnx",
+        description="test",
+    )
+    speech_card = ui._create_speech_card(speech_spec, "STT")
+    assert speech_card.height >= 2 * TOUCH_TARGET_MIN
+
+    # Karty modeli LLM na gridzie: każdy element o stałej wysokości >= 44px (przyciski)
+    for card in ui.models_grid.children:
+        for child in card.children:
+            if getattr(child, "size_hint_y", True) is False:
+                assert child.height >= TOUCH_TARGET_MIN
+
+    # Minimalna wysokość karty modelu mowy w wariancie TTS
+    speech_card2 = ui._create_speech_card(
+        SpeechModelSpec(
+            model_id="t2",
+            name="Test TTS",
+            type="tts",
+            size_mb=20,
+            ram_required_mb=60,
+            language="pl",
+            format="onnx",
+            description="test2",
+        ),
+        "TTS",
+    )
+    assert speech_card2.height >= 2 * TOUCH_TARGET_MIN
